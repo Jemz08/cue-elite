@@ -1,0 +1,11 @@
+{
+  "name": "CUE: ELITE",
+  "short_name": "CUE: ELITE",
+  "description": "Championship 3D 8-Ball Billiards for Android",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0D0D0E",
+  "theme_color": "#0D0D0E",
+  "categories": ["games", "sports"]
+}

@@ -1,0 +1,157 @@
+import type { ActiveScreen } from '../core/types';
+import type { SceneEngine } from '../render/SceneEngine';
+
+/**
+ * Multi-touch & desktop pointer gesture controller for the 3D canvas.
+ * Guarantees zero conflict between aiming, camera zoom, ball-in-hand placement,
+ * and 3D showroom inspection.
+ */
+export class TouchInputController {
+  private canvas: HTMLCanvasElement;
+  private engine: SceneEngine;
+  private getScreen: () => ActiveScreen;
+
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist = 0;
+  private isDraggingPlacement = false;
+
+  private onPointerDownBound: (e: PointerEvent) => void;
+  private onPointerMoveBound: (e: PointerEvent) => void;
+  private onPointerUpBound: (e: PointerEvent) => void;
+  private onWheelBound: (e: WheelEvent) => void;
+  private onKeyDownBound: (e: KeyboardEvent) => void;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    engine: SceneEngine,
+    getScreen: () => ActiveScreen
+  ) {
+    this.canvas = canvas;
+    this.engine = engine;
+    this.getScreen = getScreen;
+
+    this.onPointerDownBound = (e) => this.handlePointerDown(e);
+    this.onPointerMoveBound = (e) => this.handlePointerMove(e);
+    this.onPointerUpBound = (e) => this.handlePointerUp(e);
+    this.onWheelBound = (e) => this.handleWheel(e);
+    this.onKeyDownBound = (e) => this.handleKeyDown(e);
+
+    canvas.addEventListener('pointerdown', this.onPointerDownBound);
+    window.addEventListener('pointermove', this.onPointerMoveBound);
+    window.addEventListener('pointerup', this.onPointerUpBound);
+    window.addEventListener('pointercancel', this.onPointerUpBound);
+    canvas.addEventListener('wheel', this.onWheelBound, { passive: false });
+    window.addEventListener('keydown', this.onKeyDownBound);
+  }
+
+  private handlePointerDown(e: PointerEvent): void {
+    this.engine.audio.unlock();
+    this.canvas.setPointerCapture?.(e.pointerId);
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (this.activePointers.size === 2) {
+      this.lastPinchDist = this.computePinchDistance();
+      this.isDraggingPlacement = false;
+      return;
+    }
+
+    const screen = this.getScreen();
+    if (screen === 'PLAYING' && this.engine.match.getState().phase === 'BALL_IN_HAND') {
+      this.isDraggingPlacement = true;
+      this.engine.previewBallPlacement(e.clientX, e.clientY);
+    }
+  }
+
+  private handlePointerMove(e: PointerEvent): void {
+    const prev = this.activePointers.get(e.pointerId);
+    if (!prev) return;
+
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    prev.x = e.clientX;
+    prev.y = e.clientY;
+
+    // Two-finger pinch zoom across gameplay & showrooms
+    if (this.activePointers.size === 2) {
+      const dist = this.computePinchDistance();
+      if (this.lastPinchDist > 0) {
+        const delta = (this.lastPinchDist - dist) * 0.0032;
+        this.engine.adjustZoom(delta);
+      }
+      this.lastPinchDist = dist;
+      return;
+    }
+
+    const screen = this.getScreen();
+    if (screen === 'CUES') {
+      this.engine.rotateShowroomCue(dx, dy);
+      return;
+    }
+
+    if (screen === 'TABLES') {
+      this.engine.rotateTablePreview(dx, dy);
+      return;
+    }
+
+    if (screen === 'PLAYING') {
+      const phase = this.engine.match.getState().phase;
+      if (phase === 'BALL_IN_HAND' && this.isDraggingPlacement) {
+        this.engine.previewBallPlacement(e.clientX, e.clientY);
+        return;
+      }
+
+      if (phase === 'AIMING' || phase === 'SHOT_PREP') {
+        // Horizontal drag rotates aim smoothly; small vertical drag gently tilts aim camera height
+        const radPerPx = 0.0046;
+        this.engine.rotateAim(dx * radPerPx);
+        if (Math.abs(dy) > Math.abs(dx) * 1.4) {
+          this.engine.adjustAimElevation(dy * 0.45);
+        }
+      }
+    }
+  }
+
+  private handlePointerUp(e: PointerEvent): void {
+    this.activePointers.delete(e.pointerId);
+    if (this.activePointers.size < 2) {
+      this.lastPinchDist = 0;
+    }
+    if (this.activePointers.size === 0) {
+      this.isDraggingPlacement = false;
+    }
+  }
+
+  private handleWheel(e: WheelEvent): void {
+    e.preventDefault();
+    this.engine.adjustZoom(e.deltaY * 0.0008);
+  }
+
+  private handleKeyDown(e: KeyboardEvent): void {
+    if (this.getScreen() !== 'PLAYING') return;
+    if (e.key === 'ArrowLeft') {
+      this.engine.rotateAim(-0.018);
+    } else if (e.key === 'ArrowRight') {
+      this.engine.rotateAim(0.018);
+    } else if (e.key === 'c' || e.key === 'C') {
+      this.engine.toggleCameraView();
+    } else if (e.key === 'r' || e.key === 'R') {
+      this.engine.resetCamera();
+    }
+  }
+
+  private computePinchDistance(): number {
+    const pts = Array.from(this.activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+
+  dispose(): void {
+    this.canvas.removeEventListener('pointerdown', this.onPointerDownBound);
+    window.removeEventListener('pointermove', this.onPointerMoveBound);
+    window.removeEventListener('pointerup', this.onPointerUpBound);
+    window.removeEventListener('pointercancel', this.onPointerUpBound);
+    this.canvas.removeEventListener('wheel', this.onWheelBound);
+    window.removeEventListener('keydown', this.onKeyDownBound);
+    this.activePointers.clear();
+  }
+}
