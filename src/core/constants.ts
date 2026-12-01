@@ -17,12 +17,14 @@ export const FOOT_SPOT_X = TABLE_HALF_LENGTH * 0.5;    // +0.635m (rack apex)
 export const TABLE_SURFACE_Y = 0;
 export const CUSHION_HEIGHT = 0.037; // 63.5% of ball diameter (nose height)
 
-/** Pocket geometry constants */
-export const CORNER_POCKET_CAPTURE_RADIUS = 0.069;
-export const SIDE_POCKET_CAPTURE_RADIUS = 0.065;
-export const CORNER_POCKET_GAP = 0.095;
-export const SIDE_POCKET_GAP = 0.072;
-export const JAW_KNUCKLE_RADIUS = 0.017;
+/** Pocket geometry constants (calibrated to real carved holes — zero magnetic suction) */
+export const CORNER_POCKET_HOLE_RADIUS = 0.067;
+export const SIDE_POCKET_HOLE_RADIUS = 0.063;
+export const CORNER_POCKET_CAPTURE_RADIUS = 0.059;
+export const SIDE_POCKET_CAPTURE_RADIUS = 0.055;
+export const CORNER_POCKET_GAP = 0.092;
+export const SIDE_POCKET_GAP = 0.071;
+export const JAW_KNUCKLE_RADIUS = 0.015;
 
 /** Physics simulation timing */
 export const PHYSICS_HZ = 240;

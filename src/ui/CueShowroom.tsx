@@ -19,6 +19,23 @@ interface CueShowroomProps {
   onUpgradeCue: (cueId: string) => { ok: boolean; reason?: string };
 }
 
+const PipGauge: React.FC<{ value: number }> = ({ value }) => {
+  const full = Math.floor(value);
+  const hasHalf = value - full >= 0.4;
+  return (
+    <div className="pip-bar">
+      {Array.from({ length: 10 }).map((_, idx) => (
+        <span
+          key={idx}
+          className={`pip-cell ${
+            idx < full ? 'filled' : idx === full && hasHalf ? 'partial' : ''
+          }`}
+        />
+      ))}
+    </div>
+  );
+};
+
 export const CueShowroom: React.FC<CueShowroomProps> = ({
   save,
   onBack,
@@ -63,22 +80,24 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
   return (
     <div className="showroom-layout">
       <header className="showroom-header interactive">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button className="btn btn-ghost btn-sm" onClick={onBack}>
-            <ArrowLeft size={16} strokeWidth={1.6} />
+            <ArrowLeft size={15} strokeWidth={1.6} />
             Menu
           </button>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 500 }}>Cue Showroom</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Drag canvas to rotate · inspect craftsmanship
+            <div className="display" style={{ fontSize: 19, fontWeight: 600, lineHeight: 1 }}>
+              CUE SHOWROOM
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+              Drag to inspect 3D finish · zoom for detail
             </div>
           </div>
         </div>
 
-        <div className="status-strip">
-          <div className="stat-chip">
-            <ZoomIn size={15} strokeWidth={1.5} />
+        <div className="telemetry-bar">
+          <div className="telemetry-item" style={{ cursor: 'default' }}>
+            <ZoomIn size={14} strokeWidth={1.6} />
             <input
               type="range"
               min={0.15}
@@ -90,12 +109,13 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
                 setZoom(z);
                 onZoomChange(z);
               }}
-              style={{ width: 84, accentColor: 'var(--accent)' }}
+              style={{ width: 78, accentColor: 'var(--accent)' }}
               aria-label="Inspect cue zoom"
             />
           </div>
-          <div className="stat-chip">
-            <Coins size={15} strokeWidth={1.5} />
+          <span className="v-divider" />
+          <div className="telemetry-item" style={{ cursor: 'default' }}>
+            <Coins size={14} strokeWidth={1.6} />
             <span className="mono">{save.coins.toLocaleString()}</span>
           </div>
         </div>
@@ -105,7 +125,9 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
         <aside className="panel inspector-card interactive">
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{cue.name}</h2>
+              <h2 className="display" style={{ margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.05 }}>
+                {cue.name}
+              </h2>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {cue.subtitle}
               </div>
@@ -113,20 +135,20 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             <span className="rarity-tag">{cue.rarity}</span>
           </div>
 
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.48 }}>
             {cue.description}
           </p>
 
           <div className="brass-rule" />
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Equipment Level</span>
+            <span style={{ color: 'var(--text-secondary)' }}>Spec Tier</span>
             <span className="mono" style={{ color: 'var(--text-primary)' }}>
               {unlocked ? `Lv ${level} / ${MAX_CUE_LEVEL}` : cue.unlockRequirementText}
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
             {[
               { label: 'Power', val: stats.power },
               { label: 'Aim', val: stats.aim },
@@ -135,9 +157,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             ].map((row) => (
               <div key={row.label} className="stat-row">
                 <span>{row.label}</span>
-                <div className="stat-bar-bg">
-                  <div className="stat-bar-fill" style={{ width: `${(row.val / 10) * 100}%` }} />
-                </div>
+                <PipGauge value={row.val} />
                 <span className="mono" style={{ textAlign: 'right', color: 'var(--text-primary)' }}>
                   {row.val.toFixed(1)}
                 </span>
@@ -145,11 +165,9 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             ))}
           </div>
 
-          {feedback && (
-            <div style={{ fontSize: 12, color: 'var(--negative)' }}>{feedback}</div>
-          )}
+          {feedback && <div style={{ fontSize: 12, color: 'var(--negative)' }}>{feedback}</div>}
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
             {unlocked ? (
               <>
                 <button
@@ -177,12 +195,8 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
                 </button>
               </>
             ) : (
-              <button
-                className="btn btn-primary"
-                style={{ flex: 1 }}
-                onClick={handleUnlock}
-              >
-                <Lock size={15} strokeWidth={1.6} />
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleUnlock}>
+                <Lock size={14} strokeWidth={1.6} />
                 Unlock · {cue.unlockCost.toLocaleString()}
               </button>
             )}
@@ -202,7 +216,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span className="item-swatch" style={{ background: item.accentColor }} />
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                   {isEquipped ? 'Active' : isUnlocked ? `Lv ${save.cueLevels[item.id] ?? 1}` : 'Locked'}
                 </span>
               </div>

@@ -774,6 +774,8 @@ export class BilliardsPhysics {
 
   private updateDroppingBalls(dt: number): void {
     const R = this.config.ballRadius;
+    const g = this.config.gravity;
+
     for (const ball of this.balls) {
       if (!ball.dropping || ball.pocketed) continue;
       const pocket = this.table.pockets[ball.pocketIndex];
@@ -783,17 +785,34 @@ export class BilliardsPhysics {
         continue;
       }
 
-      ball.dropProgress += dt * 3.8;
-      const t = Math.min(1, ball.dropProgress);
-      // Pull cleanly toward drop cup center and accelerate downward with gravity
-      const pull = 1 - Math.exp(-16 * dt);
-      ball.x += (pocket.dropX - ball.x) * pull;
-      ball.z += (pocket.dropZ - ball.z) * pull;
-      ball.y = TABLE_SURFACE_Y + R - t * t * 0.14;
-      ball.vx *= 0.85;
-      ball.vz *= 0.85;
+      // True gravity fall into the carved pocket hole while preserving natural momentum
+      ball.vy -= g * 1.15 * dt;
+      ball.x += ball.vx * dt;
+      ball.z += ball.vz * dt;
+      ball.y += ball.vy * dt;
 
-      if (ball.dropProgress >= 1) {
+      // Softly contain the falling ball inside the curved dark leather pocket sleeve
+      const maxInnerR = Math.max(0.012, pocket.holeRadius - R * 0.55);
+      const dx = ball.x - pocket.dropX;
+      const dz = ball.z - pocket.dropZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxInnerR) {
+        const nx = dx / dist;
+        const nz = dz / dist;
+        ball.x = pocket.dropX + nx * maxInnerR;
+        ball.z = pocket.dropZ + nz * maxInnerR;
+        const vn = ball.vx * nx + ball.vz * nz;
+        if (vn > 0) {
+          ball.vx -= 1.35 * vn * nx;
+          ball.vz -= 1.35 * vn * nz;
+        }
+      }
+
+      ball.vx *= Math.max(0, 1 - 4.2 * dt);
+      ball.vz *= Math.max(0, 1 - 4.2 * dt);
+      ball.dropProgress = Math.min(1, (TABLE_SURFACE_Y + R - ball.y) / 0.145);
+
+      if (ball.y <= TABLE_SURFACE_Y - 0.125) {
         ball.pocketed = true;
         ball.dropping = false;
         ball.sleeping = true;
@@ -812,8 +831,8 @@ export class BilliardsPhysics {
     const hl = this.table.halfLength;
     const hw = this.table.halfWidth;
     const R = this.config.ballRadius;
-    const maxOuterX = hl + 0.045;
-    const maxOuterZ = hw + 0.045;
+    const maxOuterX = hl + 0.075;
+    const maxOuterZ = hw + 0.075;
 
     for (const ball of this.balls) {
       if (ball.pocketed || ball.dropping) continue;

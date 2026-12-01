@@ -2,9 +2,12 @@ import {
   BALL_RADIUS,
   CORNER_POCKET_CAPTURE_RADIUS,
   CORNER_POCKET_GAP,
+  CORNER_POCKET_HOLE_RADIUS,
   HEAD_STRING_X,
   JAW_KNUCKLE_RADIUS,
   SIDE_POCKET_CAPTURE_RADIUS,
+  SIDE_POCKET_GAP,
+  SIDE_POCKET_HOLE_RADIUS,
   TABLE_HALF_LENGTH,
   TABLE_HALF_WIDTH,
 } from '../core/constants';
@@ -14,14 +17,17 @@ export interface PocketDef {
   id: number;
   name: string;
   kind: 'corner' | 'side';
+  /** Exact center of the carved circular pocket opening (x, z) */
   x: number;
   z: number;
-  /** Center of drop cup */
+  /** Center of drop cup (aligned identically with the carved opening) */
   dropX: number;
   dropZ: number;
-  /** Radius at which the ball begins falling into pocket */
+  /** Visual circular cutout radius in the slate/felt */
+  holeRadius: number;
+  /** Radius at which the ball's center of gravity tips over the rim into the hole */
   captureRadius: number;
-  /** Aim target point slightly inside pocket mouth for AI & guidelines */
+  /** Target point slightly inside pocket throat for AI aiming */
   aimX: number;
   aimZ: number;
 }
@@ -29,12 +35,9 @@ export interface PocketDef {
 export interface CushionSegment {
   id: string;
   axis: 'x' | 'z';
-  /** Plane position along the normal axis */
   plane: number;
-  /** Inward normal pointing into playing surface */
   nx: number;
   nz: number;
-  /** Span along the tangent axis */
   minSpan: number;
   maxSpan: number;
 }
@@ -45,7 +48,7 @@ export interface JawKnuckle {
   radius: number;
 }
 
-export const SIDE_GAP = 0.080;
+export const SIDE_GAP = SIDE_POCKET_GAP;
 
 export class TableGeometry {
   readonly halfLength = TABLE_HALF_LENGTH;
@@ -61,95 +64,98 @@ export class TableGeometry {
     const sg = SIDE_GAP;
     const kr = JAW_KNUCKLE_RADIUS;
 
-    // 6 Regulation pockets (4 corners + 2 sides)
+    // 6 Regulation pockets — capture center matches the physical hole center so balls NEVER get sucked from outside!
+    const cornerOffset = 0.022;
+    const sideOffset = 0.043;
+
     this.pockets = [
       {
         id: 0,
         name: 'Top-Left Corner',
         kind: 'corner',
-        x: -hl - 0.008,
-        z: -hw - 0.008,
-        dropX: -hl - 0.025,
-        dropZ: -hw - 0.025,
+        x: -hl - cornerOffset,
+        z: -hw - cornerOffset,
+        dropX: -hl - cornerOffset,
+        dropZ: -hw - cornerOffset,
+        holeRadius: CORNER_POCKET_HOLE_RADIUS,
         captureRadius: CORNER_POCKET_CAPTURE_RADIUS,
-        aimX: -hl + 0.015,
-        aimZ: -hw + 0.015,
+        aimX: -hl + 0.008,
+        aimZ: -hw + 0.008,
       },
       {
         id: 1,
         name: 'Top Side',
         kind: 'side',
         x: 0,
-        z: -hw - 0.022,
+        z: -hw - sideOffset,
         dropX: 0,
-        dropZ: -hw - 0.045,
+        dropZ: -hw - sideOffset,
+        holeRadius: SIDE_POCKET_HOLE_RADIUS,
         captureRadius: SIDE_POCKET_CAPTURE_RADIUS,
         aimX: 0,
-        aimZ: -hw + 0.005,
+        aimZ: -hw - 0.006,
       },
       {
         id: 2,
         name: 'Top-Right Corner',
         kind: 'corner',
-        x: hl + 0.008,
-        z: -hw - 0.008,
-        dropX: hl + 0.025,
-        dropZ: -hw - 0.025,
+        x: hl + cornerOffset,
+        z: -hw - cornerOffset,
+        dropX: hl + cornerOffset,
+        dropZ: -hw - cornerOffset,
+        holeRadius: CORNER_POCKET_HOLE_RADIUS,
         captureRadius: CORNER_POCKET_CAPTURE_RADIUS,
-        aimX: hl - 0.015,
-        aimZ: -hw + 0.015,
+        aimX: hl - 0.008,
+        aimZ: -hw + 0.008,
       },
       {
         id: 3,
         name: 'Bottom-Left Corner',
         kind: 'corner',
-        x: -hl - 0.008,
-        z: hw + 0.008,
-        dropX: -hl - 0.025,
-        dropZ: hw + 0.025,
+        x: -hl - cornerOffset,
+        z: hw + cornerOffset,
+        dropX: -hl - cornerOffset,
+        dropZ: hw + cornerOffset,
+        holeRadius: CORNER_POCKET_HOLE_RADIUS,
         captureRadius: CORNER_POCKET_CAPTURE_RADIUS,
-        aimX: -hl + 0.015,
-        aimZ: hw - 0.015,
+        aimX: -hl + 0.008,
+        aimZ: hw - 0.008,
       },
       {
         id: 4,
         name: 'Bottom Side',
         kind: 'side',
         x: 0,
-        z: hw + 0.022,
+        z: hw + sideOffset,
         dropX: 0,
-        dropZ: hw + 0.045,
+        dropZ: hw + sideOffset,
+        holeRadius: SIDE_POCKET_HOLE_RADIUS,
         captureRadius: SIDE_POCKET_CAPTURE_RADIUS,
         aimX: 0,
-        aimZ: hw - 0.005,
+        aimZ: hw + 0.006,
       },
       {
         id: 5,
         name: 'Bottom-Right Corner',
         kind: 'corner',
-        x: hl + 0.008,
-        z: hw + 0.008,
-        dropX: hl + 0.025,
-        dropZ: hw + 0.025,
+        x: hl + cornerOffset,
+        z: hw + cornerOffset,
+        dropX: hl + cornerOffset,
+        dropZ: hw + cornerOffset,
+        holeRadius: CORNER_POCKET_HOLE_RADIUS,
         captureRadius: CORNER_POCKET_CAPTURE_RADIUS,
-        aimX: hl - 0.015,
-        aimZ: hw - 0.015,
+        aimX: hl - 0.008,
+        aimZ: hw - 0.008,
       },
     ];
 
     // 6 Trimmed straight cushion segments
     this.cushions = [
-      // Left short rail (x = -hl, inward normal +X)
       { id: 'left', axis: 'x', plane: -hl, nx: 1, nz: 0, minSpan: -hw + cg, maxSpan: hw - cg },
-      // Right short rail (x = +hl, inward normal -X)
       { id: 'right', axis: 'x', plane: hl, nx: -1, nz: 0, minSpan: -hw + cg, maxSpan: hw - cg },
-      // Top-left long rail (z = -hw, inward normal +Z)
       { id: 'top_left', axis: 'z', plane: -hw, nx: 0, nz: 1, minSpan: -hl + cg, maxSpan: -sg },
-      // Top-right long rail (z = -hw, inward normal +Z)
       { id: 'top_right', axis: 'z', plane: -hw, nx: 0, nz: 1, minSpan: sg, maxSpan: hl - cg },
-      // Bottom-left long rail (z = +hw, inward normal -Z)
       { id: 'bottom_left', axis: 'z', plane: hw, nx: 0, nz: -1, minSpan: -hl + cg, maxSpan: -sg },
-      // Bottom-right long rail (z = +hw, inward normal -Z)
       { id: 'bottom_right', axis: 'z', plane: hw, nx: 0, nz: -1, minSpan: sg, maxSpan: hl - cg },
     ];
 
@@ -176,7 +182,6 @@ export class TableGeometry {
     ];
   }
 
-  /** Clamp a proposed cue-ball placement inside legal table (or kitchen) bounds */
   clampPlacement(pos: Vec2, kitchenOnly: boolean, radius = BALL_RADIUS): Vec2 {
     const margin = radius + 0.004;
     const minX = -this.halfLength + margin;
@@ -190,7 +195,6 @@ export class TableGeometry {
     };
   }
 
-  /** Validate whether a ball position overlaps any active object ball or pocket mouth */
   isValidPlacement(
     pos: Vec2,
     balls: BallState[],
@@ -214,13 +218,12 @@ export class TableGeometry {
     for (const p of this.pockets) {
       const dx = p.x - pos.x;
       const dz = p.z - pos.z;
-      if (dx * dx + dz * dz < (p.captureRadius + radius * 0.5) ** 2) return false;
+      if (dx * dx + dz * dz < (p.captureRadius + radius * 0.6) ** 2) return false;
     }
 
     return true;
   }
 
-  /** Find nearest legal spot around a desired position (used for respotting 8-ball or cue ball) */
   findNearestValidSpot(
     desired: Vec2,
     balls: BallState[],
@@ -233,7 +236,6 @@ export class TableGeometry {
       return base;
     }
 
-    // Spiral outward search in small increments
     const stepR = radius * 0.5;
     for (let ring = 1; ring <= 24; ring++) {
       const r = ring * stepR;

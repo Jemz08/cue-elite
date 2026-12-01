@@ -119,6 +119,32 @@ test('corner pocket cleanly captures and pockets an aimed ball', () => {
   assert.ok(phys.getShotTelemetry().pocketedBalls.includes(2));
 });
 
+test('middle (side) pocket does NOT suck a ball rolling cleanly past 2mm from the top rail', () => {
+  const phys = new BilliardsPhysics();
+  // Roll ball parallel to the top rail just 2mm off the cushion face straight past x = 0
+  const railZ = -TABLE_HALF_WIDTH + BALL_RADIUS + 0.002;
+  phys.setBalls([makeSingleBall(0, -0.35, railZ)]);
+
+  phys.strikeCueBall({ angle: 0, power: 0.24, spin: { side: 0, top: 0 } });
+  phys.simulateUntilSettled(10);
+
+  const cue = phys.getBall(0)!;
+  assert.equal(cue.pocketed, false, `ball skimming past middle pocket must NOT be sucked in (pocketIndex=${cue.pocketIndex})`);
+  assert.ok(cue.x > 0.2, `ball should pass cleanly past middle pocket (x=0), got x=${cue.x}`);
+});
+
+test('middle (side) pocket cleanly captures a ball shot straight inside the hole', () => {
+  const phys = new BilliardsPhysics();
+  const topSide = phys.table.pockets[1];
+  phys.setBalls([makeSingleBall(0, 0, -0.15), makeSingleBall(5, 0, -0.42)]);
+
+  const angle = Math.atan2(topSide.aimZ - -0.15, topSide.aimX - 0);
+  phys.strikeCueBall({ angle, power: 0.42, spin: { side: 0, top: 0 } });
+  phys.simulateUntilSettled(10);
+
+  assert.equal(phys.getBall(5)!.pocketed, true, '5-ball aimed straight into middle pocket should drop inside');
+});
+
 test('frame-rate independence probe: 30 FPS vs 144 FPS produce identical final ball positions', () => {
   const runAtFps = (fps: number) => {
     const p = new BilliardsPhysics();

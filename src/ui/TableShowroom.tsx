@@ -66,22 +66,24 @@ export const TableShowroom: React.FC<TableShowroomProps> = ({
   return (
     <div className="showroom-layout">
       <header className="showroom-header interactive">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button className="btn btn-ghost btn-sm" onClick={handleBack}>
-            <ArrowLeft size={16} strokeWidth={1.6} />
+            <ArrowLeft size={15} strokeWidth={1.6} />
             Menu
           </button>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 500 }}>Table Studio</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Drag to orbit 360° · customize materials &amp; lighting
+            <div className="display" style={{ fontSize: 19, fontWeight: 600, lineHeight: 1 }}>
+              TABLE STUDIO
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+              Drag 360° to inspect pockets, rails &amp; lighting
             </div>
           </div>
         </div>
 
-        <div className="status-strip">
-          <div className="stat-chip">
-            <Coins size={15} strokeWidth={1.5} />
+        <div className="telemetry-bar">
+          <div className="telemetry-item" style={{ cursor: 'default' }}>
+            <Coins size={14} strokeWidth={1.6} />
             <span className="mono">{save.coins.toLocaleString()}</span>
           </div>
         </div>
@@ -90,7 +92,9 @@ export const TableShowroom: React.FC<TableShowroomProps> = ({
       <div className="showroom-middle">
         <aside className="panel inspector-card interactive">
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{previewTable.name}</h2>
+            <h2 className="display" style={{ margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.05 }}>
+              {previewTable.name}
+            </h2>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
               {previewTable.subtitle}
             </div>
