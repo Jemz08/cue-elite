@@ -12,8 +12,9 @@ A modular 3D 8-ball pool game built for Android mobile devices with **Three.js r
    ```
    http://127.0.0.1:3000
    ```
-3. Optional fullscreen app experience: tap Chrome menu **⋮ → Add to Home screen** to launch **CUE: ELITE** as a fullscreen landscape mobile app.
-4. For native APK builds via Capacitor:
+3. Tap the **Landscape / Fullscreen** icon (or Chrome menu **⋮ → Add to Home screen**) to lock **CUE: ELITE** into fullscreen landscape mode.
+4. During any shot, switch instantly between **Aim**, **Top** (overhead broadcast view with overhead lights automatically hidden), and **Free** (360° orbit + tilt + zoom inspection while keeping your aim locked).
+5. For native APK builds via Capacitor:
    ```bash
    npm run build
    npx cap add android

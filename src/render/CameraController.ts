@@ -6,8 +6,8 @@ import type { CameraMode, Vec2 } from '../core/types';
  * Polished 3D billiards camera controller following camera-systems & game-feel skills:
  * - Frame-rate-independent exponential smoothing (`1 - exp(-rate * dt)`)
  * - Strict anti-clipping bounds (never passes through felt, rails, or room walls)
- * - Separated trauma shake offset composed last so follow never fights shake
- * - Supports MENU_ORBIT, AIM, OVERVIEW, SHOT_FOLLOW, REPLAY, SHOWROOM_CUE, SHOWROOM_TABLE
+ * - Dedicated AIM, TOP_VIEW (true overhead broadcast view), and FREE_VIEW (360° orbit while aiming)
+ * - Automatic overhead-lamp hiding signal whenever camera is elevated so lights never block the view
  */
 export class CameraController {
   readonly camera: THREE.PerspectiveCamera;
@@ -21,8 +21,13 @@ export class CameraController {
   private orbitAngle = 0.65;
   private tablePreviewYaw = 0.6;
   private tablePreviewPitch = 0.52;
-  private zoomLevel = 0.5; // 0 = close, 1 = wide
+  private zoomLevel = 0.45; // 0 = close, 1 = wide
   private aimPitchOffset = 0;
+
+  // Free-view inspection camera while aiming (360° yaw + rail-to-overhead pitch)
+  private freeYaw = 0.65;
+  private freePitch = 0.56;
+  private freeZoom = 0.42;
 
   // Game-feel trauma shake (visual offset only)
   private trauma = 0;
@@ -30,7 +35,7 @@ export class CameraController {
   private shakeEnabled = true;
 
   // Showroom cue inspection target
-  private cueShowroomCenter = new THREE.Vector3(0, 3.2, 0);
+  private cueShowroomCenter = new THREE.Vector3(0, 6.0, 0);
   private cueShowroomZoom = 0.5;
 
   constructor(aspect: number) {
@@ -47,8 +52,28 @@ export class CameraController {
     }
   }
 
+  /** Sync Free View starting angle cleanly to the current aim angle so there is no jarring snap */
+  syncFreeViewToAim(aimAngle: number): void {
+    this.freeYaw = aimAngle + Math.PI;
+    this.freePitch = 0.48;
+    this.freeZoom = 0.38;
+  }
+
   getMode(): CameraMode {
     return this.mode;
+  }
+
+  /** Returns true whenever the overhead lamp fixture would obstruct the camera's sightline */
+  shouldHideOverheadLamp(): boolean {
+    if (
+      this.mode === 'TOP_VIEW' ||
+      this.mode === 'OVERVIEW' ||
+      this.mode === 'SHOT_FOLLOW' ||
+      this.mode === 'FREE_VIEW'
+    ) {
+      return true;
+    }
+    return this.currentPos.y > 0.92;
   }
 
   setShakeEnabled(enabled: boolean): void {
@@ -64,6 +89,8 @@ export class CameraController {
   adjustZoom(delta: number): void {
     if (this.mode === 'SHOWROOM_CUE') {
       this.cueShowroomZoom = Math.max(0.15, Math.min(1.0, this.cueShowroomZoom + delta));
+    } else if (this.mode === 'FREE_VIEW') {
+      this.freeZoom = Math.max(0.0, Math.min(1.0, this.freeZoom + delta));
     } else {
       this.zoomLevel = Math.max(0.0, Math.min(1.0, this.zoomLevel + delta));
     }
@@ -74,33 +101,43 @@ export class CameraController {
   }
 
   getZoom(): number {
-    return this.mode === 'SHOWROOM_CUE' ? this.cueShowroomZoom : this.zoomLevel;
+    if (this.mode === 'SHOWROOM_CUE') return this.cueShowroomZoom;
+    if (this.mode === 'FREE_VIEW') return this.freeZoom;
+    return this.zoomLevel;
+  }
+
+  orbitFreeView(dx: number, dy: number): void {
+    this.freeYaw += dx * 0.0068;
+    // Allow orbiting smoothly from low rail-eye sightline (0.14 rad) up to near-vertical top view (1.46 rad)
+    this.freePitch = Math.max(0.14, Math.min(1.46, this.freePitch + dy * 0.0055));
   }
 
   rotateTablePreview(dx: number, dy: number): void {
     this.tablePreviewYaw -= dx * 0.008;
     this.tablePreviewPitch = Math.max(
       0.24,
-      Math.min(1.18, this.tablePreviewPitch + dy * 0.006)
+      Math.min(1.22, this.tablePreviewPitch + dy * 0.006)
     );
   }
 
   adjustAimElevation(dy: number): void {
-    this.aimPitchOffset = Math.max(-0.22, Math.min(0.42, this.aimPitchOffset + dy * 0.002));
+    this.aimPitchOffset = Math.max(-0.18, Math.min(0.42, this.aimPitchOffset + dy * 0.002));
   }
 
   resetCamera(): void {
-    this.zoomLevel = 0.45;
+    this.zoomLevel = 0.42;
     this.aimPitchOffset = 0;
     this.tablePreviewYaw = 0.6;
     this.tablePreviewPitch = 0.52;
+    this.freePitch = 0.52;
+    this.freeZoom = 0.42;
     this.cueShowroomZoom = 0.5;
   }
 
   resize(aspect: number): void {
     this.camera.aspect = aspect;
-    // Slightly widen FOV on narrow/portrait phones so the whole table remains cleanly framed
-    this.camera.fov = aspect < 1.1 ? 52 : aspect < 1.55 ? 46 : 40;
+    // Landscape phones (~1.9-2.2 aspect) get crisp 40-42° broadcast FOV; narrower gets slightly wider
+    this.camera.fov = aspect < 1.1 ? 52 : aspect < 1.55 ? 45 : 40;
     this.camera.updateProjectionMatrix();
   }
 
@@ -113,29 +150,28 @@ export class CameraController {
       cueShowroomOrigin: THREE.Vector3;
     }
   ): void {
-    const aspect = this.camera.aspect;
-    const portraitBoost = aspect < 1.0 ? 1.48 : aspect < 1.4 ? 1.18 : 1.0;
+    const aspect = Math.max(0.45, this.camera.aspect);
+    const portraitBoost = aspect < 1.0 ? 1.52 : aspect < 1.45 ? 1.15 : 1.0;
 
     if (this.mode === 'MENU_ORBIT') {
       this.orbitAngle += dt * 0.14;
-      const radius = 2.65 * portraitBoost;
+      const radius = 2.55 * portraitBoost;
       this.targetPos.set(
         Math.cos(this.orbitAngle) * radius,
-        1.18 + Math.sin(this.orbitAngle * 0.7) * 0.14,
+        1.08 + Math.sin(this.orbitAngle * 0.7) * 0.1,
         Math.sin(this.orbitAngle) * radius
       );
-      this.targetLook.set(0.08, 0.02, 0);
+      this.targetLook.set(0.08, 0.0, 0);
     } else if (this.mode === 'AIM') {
       const dirX = Math.cos(context.aimAngle);
       const dirZ = Math.sin(context.aimAngle);
-      const dist = (1.18 + this.zoomLevel * 1.15) * (aspect < 1.0 ? 1.15 : 1.0);
-      const height = 0.44 + this.zoomLevel * 0.58 + this.aimPitchOffset;
+      const dist = (1.12 + this.zoomLevel * 1.08) * (aspect < 1.0 ? 1.15 : 1.0);
+      const height = 0.4 + this.zoomLevel * 0.54 + this.aimPitchOffset;
 
       let px = context.cuePos.x - dirX * dist;
       let pz = context.cuePos.z - dirZ * dist;
-      const py = Math.max(0.24, height);
+      const py = Math.max(0.22, height);
 
-      // Keep camera safely inside room walls and well above table rails
       px = Math.max(-5.2, Math.min(5.2, px));
       pz = Math.max(-4.5, Math.min(4.5, pz));
 
@@ -145,19 +181,51 @@ export class CameraController {
         BALL_RADIUS * 1.15,
         context.cuePos.z + dirZ * 0.55
       );
+    } else if (this.mode === 'TOP_VIEW') {
+      // Exact clean overhead broadcast Top View fitting the full 9-ft table horizontally in landscape!
+      const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
+      const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
+      // Table outer footprint ~ 2.94m x 1.66m including corner castings & rails
+      const neededHeightX = 1.56 / Math.tan(hFovRad / 2);
+      const neededHeightZ = 0.92 / Math.tan(vFovRad / 2);
+      const fitHeight = Math.max(neededHeightX, neededHeightZ) * 1.08;
+      const zoomScale = 0.78 + this.zoomLevel * 0.44;
+      const height = Math.max(1.65, fitHeight * zoomScale);
+
+      // Tiny +Z offset keeps camera up-vector stable without gimbal flip
+      this.targetPos.set(0, height, 0.025);
+      this.targetLook.set(0, 0, 0);
+    } else if (this.mode === 'FREE_VIEW') {
+      // 360° Free Orbit Camera centered gently between cue ball and table center for complete tactical inspection
+      const pivotX = context.cuePos.x * 0.35;
+      const pivotZ = context.cuePos.z * 0.35;
+      const r = (1.25 + this.freeZoom * 2.15) * (aspect < 1.0 ? 1.25 : 1.0);
+      const horiz = Math.cos(this.freePitch) * r;
+      const y = Math.max(0.2, Math.sin(this.freePitch) * r);
+
+      const px = Math.max(-5.3, Math.min(5.3, pivotX + Math.cos(this.freeYaw) * horiz));
+      const pz = Math.max(-4.6, Math.min(4.6, pivotZ + Math.sin(this.freeYaw) * horiz));
+
+      this.targetPos.set(px, y, pz);
+      this.targetLook.set(pivotX, BALL_RADIUS, pivotZ);
     } else if (this.mode === 'OVERVIEW') {
-      const height = (2.15 + this.zoomLevel * 0.85) * portraitBoost;
-      const zTilt = aspect < 1.0 ? 0.55 : 0.72;
+      const height = (2.1 + this.zoomLevel * 0.75) * portraitBoost;
+      const zTilt = aspect < 1.0 ? 0.45 : 0.62;
       this.targetPos.set(0, height, zTilt);
       this.targetLook.set(0, 0, 0);
     } else if (this.mode === 'SHOT_FOLLOW') {
-      const clampedX = Math.max(-TABLE_HALF_LENGTH * 0.55, Math.min(TABLE_HALF_LENGTH * 0.55, context.actionFocus.x));
-      const clampedZ = Math.max(-TABLE_HALF_WIDTH * 0.55, Math.min(TABLE_HALF_WIDTH * 0.55, context.actionFocus.z));
-      const height = (1.55 + this.zoomLevel * 0.45) * portraitBoost;
-      this.targetPos.set(clampedX * 0.55, height, 1.55 * portraitBoost + clampedZ * 0.35);
-      this.targetLook.set(clampedX * 0.65, 0.02, clampedZ * 0.45);
+      const clampedX = Math.max(
+        -TABLE_HALF_LENGTH * 0.55,
+        Math.min(TABLE_HALF_LENGTH * 0.55, context.actionFocus.x)
+      );
+      const clampedZ = Math.max(
+        -TABLE_HALF_WIDTH * 0.55,
+        Math.min(TABLE_HALF_WIDTH * 0.55, context.actionFocus.z)
+      );
+      const height = (1.58 + this.zoomLevel * 0.42) * portraitBoost;
+      this.targetPos.set(clampedX * 0.5, height, 1.48 * portraitBoost + clampedZ * 0.32);
+      this.targetLook.set(clampedX * 0.6, 0.02, clampedZ * 0.42);
     } else if (this.mode === 'REPLAY') {
-      // Low dramatic ringside broadcast angle tracking the shot action
       const dirX = Math.cos(context.aimAngle + 0.65);
       const dirZ = Math.sin(context.aimAngle + 0.65);
       this.targetPos.set(
@@ -167,9 +235,9 @@ export class CameraController {
       );
       this.targetLook.set(context.actionFocus.x, 0.03, context.actionFocus.z);
     } else if (this.mode === 'SHOWROOM_TABLE') {
-      const r = (2.45 + this.zoomLevel * 1.1) * portraitBoost;
+      const r = (2.35 + this.zoomLevel * 1.1) * portraitBoost;
       const horiz = Math.cos(this.tablePreviewPitch) * r;
-      const y = Math.max(0.42, Math.sin(this.tablePreviewPitch) * r);
+      const y = Math.max(0.36, Math.sin(this.tablePreviewPitch) * r);
       this.targetPos.set(
         Math.cos(this.tablePreviewYaw) * horiz,
         y,
@@ -191,21 +259,24 @@ export class CameraController {
       );
     }
 
-    // Frame-rate-independent exponential smoothing (never fixed lerp!)
-    const rate = this.mode === 'AIM' ? 8.5 : this.mode === 'SHOWROOM_CUE' ? 10 : 5.5;
+    const rate =
+      this.mode === 'AIM' || this.mode === 'FREE_VIEW'
+        ? 9.5
+        : this.mode === 'SHOWROOM_CUE'
+          ? 10
+          : 6.2;
     const t = 1 - Math.exp(-rate * dt);
     this.currentPos.lerp(this.targetPos, t);
     this.currentLook.lerp(this.targetLook, t);
 
-    // Apply decaying trauma shake strictly on top of smooth follow
     let sx = 0;
     let sy = 0;
     if (this.trauma > 0.001) {
       this.trauma = Math.max(0, this.trauma - 2.4 * dt);
       const shake = this.trauma * this.trauma;
       this.shakeTime += dt * 42;
-      sx = Math.sin(this.shakeTime * 1.7) * 0.025 * shake;
-      sy = Math.cos(this.shakeTime * 2.3) * 0.02 * shake;
+      sx = Math.sin(this.shakeTime * 1.7) * 0.024 * shake;
+      sy = Math.cos(this.shakeTime * 2.3) * 0.018 * shake;
     }
 
     this.camera.position.set(

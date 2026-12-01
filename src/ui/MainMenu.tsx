@@ -5,6 +5,8 @@ import {
   Coins,
   Gift,
   LayoutGrid,
+  Maximize2,
+  Minimize2,
   Play,
   Settings,
   SlidersHorizontal,
@@ -20,6 +22,8 @@ import { canClaimDailyReward } from '../progression/ProgressionSystem';
 
 interface MainMenuProps {
   save: SaveData;
+  isFullscreen: boolean;
+  onToggleLandscapeFullscreen: () => void;
   onQuickPlay: () => void;
   onOpenScreen: (screen: ActiveScreen) => void;
   onStartPractice: () => void;
@@ -27,6 +31,8 @@ interface MainMenuProps {
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   save,
+  isFullscreen,
+  onToggleLandscapeFullscreen,
   onQuickPlay,
   onOpenScreen,
   onStartPractice,
@@ -60,6 +66,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <Coins size={16} strokeWidth={1.5} />
             <span className="mono">{save.coins.toLocaleString()}</span>
           </div>
+
+          <button
+            className="btn btn-ghost btn-icon"
+            onClick={onToggleLandscapeFullscreen}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Landscape'}
+          >
+            {isFullscreen ? (
+              <Minimize2 size={17} strokeWidth={1.5} />
+            ) : (
+              <Maximize2 size={17} strokeWidth={1.5} />
+            )}
+          </button>
 
           <button
             className="btn btn-ghost btn-icon"

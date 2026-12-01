@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize2, Smartphone, X } from 'lucide-react';
 import { getDefaultTableCustomization } from './catalog/TablesCatalog';
 import type {
   AIDifficulty,
@@ -28,7 +29,7 @@ import {
 import { SceneEngine } from './render/SceneEngine';
 import { SaveManager } from './save/SaveManager';
 import { CueShowroom } from './ui/CueShowroom';
-import { GameHUD } from './ui/GameHUD';
+import { GameHUD, type PlayCameraSelection } from './ui/GameHUD';
 import { MainMenu } from './ui/MainMenu';
 import {
   DailyRewardsModal,
@@ -40,6 +41,35 @@ import {
 import { TableShowroom } from './ui/TableShowroom';
 
 const saveManager = new SaveManager();
+
+async function enterLandscapeFullscreen(): Promise<void> {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen();
+    }
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (mode: string) => Promise<void>;
+    };
+    if (orientation?.lock) {
+      await orientation.lock('landscape');
+    }
+  } catch {
+    // Some browsers disallow orientation lock outside fullscreen/installed PWA — safe fallback
+  }
+}
+
+async function exitFullscreenSafe(): Promise<void> {
+  try {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      await document.exitFullscreen();
+    }
+    const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
+    orientation?.unlock?.();
+  } catch {
+    // Ignore
+  }
+}
 
 export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -54,7 +84,13 @@ export const App: React.FC = () => {
   const [matchState, setMatchState] = useState<MatchState | null>(null);
   const [spin, setSpin] = useState<SpinInput>({ side: 0, top: 0 });
   const [fineAim, setFineAim] = useState(false);
-  const [cameraLabel, setCameraLabel] = useState('Overview');
+  const [cameraSelection, setCameraSelection] = useState<PlayCameraSelection>('AIM');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+  const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
+
   const [fps, setFps] = useState(60);
   const [lastReward, setLastReward] = useState<MatchRewardResult | null>(null);
   const [callout, setCallout] = useState<{
@@ -70,6 +106,31 @@ export const App: React.FC = () => {
       saveManager.save(next);
       return next;
     });
+  }, []);
+
+  // Track screen orientation & fullscreen changes for responsive landscape UX
+  useEffect(() => {
+    const syncViewport = () => {
+      setIsPortrait(window.innerHeight > window.innerWidth);
+      setIsFullscreen(Boolean(document.fullscreenElement));
+      engineRef.current?.resize();
+    };
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    document.addEventListener('fullscreenchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      document.removeEventListener('fullscreenchange', syncViewport);
+    };
+  }, []);
+
+  const handleToggleLandscapeFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void exitFullscreenSafe();
+    } else {
+      void enterLandscapeFullscreen();
+    }
   }, []);
 
   // Initialize Three.js r187 SceneEngine and Multi-Touch Input Controller once
@@ -137,7 +198,6 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sync updated SaveData into the live 3D engine (audio, graphics, table, cue)
   useEffect(() => {
     engineRef.current?.updateSaveSnapshot(save);
   }, [save]);
@@ -150,11 +210,20 @@ export const App: React.FC = () => {
   }, []);
 
   const launchMatch = useCallback(
-    (mode: 'quick' | 'ai' | 'practice' | 'tournament', difficulty: AIDifficulty, opponentName?: string, tournamentRound?: number) => {
+    (
+      mode: 'quick' | 'ai' | 'practice' | 'tournament',
+      difficulty: AIDifficulty,
+      opponentName?: string,
+      tournamentRound?: number
+    ) => {
+      // Request landscape fullscreen automatically on Android mobile when launching a match
+      if (window.innerHeight > window.innerWidth) {
+        void enterLandscapeFullscreen();
+      }
       setLastReward(null);
       setSpin({ side: 0, top: 0 });
       setFineAim(false);
-      setCameraLabel('Overview');
+      setCameraSelection('AIM');
       setScreen('PLAYING');
       engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound });
     },
@@ -240,10 +309,42 @@ export const App: React.FC = () => {
 
       {save.graphics.showFps && <div className="fps-badge mono">{fps} FPS</div>}
 
+      {/* One-Tap Android Landscape Fullscreen Prompt when held vertically */}
+      {isPortrait && !dismissedPortraitHint && (
+        <div className="landscape-banner interactive">
+          <Smartphone
+            size={16}
+            strokeWidth={1.6}
+            style={{ color: 'var(--accent)', transform: 'rotate(90deg)' }}
+          />
+          <span style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+            Landscape view recommended
+          </span>
+          <button
+            className="btn btn-primary btn-sm"
+            style={{ minHeight: 30, padding: '0 10px' }}
+            onClick={() => void enterLandscapeFullscreen()}
+          >
+            <Maximize2 size={13} strokeWidth={1.8} />
+            Landscape
+          </button>
+          <button
+            className="btn btn-ghost btn-icon"
+            style={{ width: 28, minWidth: 28, height: 28 }}
+            onClick={() => setDismissedPortraitHint(true)}
+            aria-label="Dismiss"
+          >
+            <X size={14} strokeWidth={1.6} />
+          </button>
+        </div>
+      )}
+
       <div className="ui-layer">
         {screen === 'MENU' && (
           <MainMenu
             save={save}
+            isFullscreen={isFullscreen}
+            onToggleLandscapeFullscreen={handleToggleLandscapeFullscreen}
             onQuickPlay={() => launchMatch('quick', 'intermediate')}
             onOpenScreen={navigateScreen}
             onStartPractice={() => launchMatch('practice', 'beginner')}
@@ -256,7 +357,8 @@ export const App: React.FC = () => {
             balls={engineRef.current?.physics.getBalls() ?? []}
             spin={spin}
             fineAim={fineAim}
-            cameraLabel={cameraLabel}
+            cameraSelection={cameraSelection}
+            isFullscreen={isFullscreen}
             canReplay={Boolean(engineRef.current?.match.getLastReplay())}
             callout={callout}
             lastReward={lastReward}
@@ -275,14 +377,14 @@ export const App: React.FC = () => {
               setFineAim(next);
               engineRef.current?.setFineAim(next);
             }}
-            onToggleCamera={() => {
-              const mode = engineRef.current?.toggleCameraView();
-              setCameraLabel(mode === 'OVERVIEW' ? 'Aim View' : 'Overview');
+            onSelectCameraMode={(mode) => {
+              setCameraSelection(mode);
+              engineRef.current?.setPlayCameraMode(mode);
             }}
             onResetCamera={() => {
               engineRef.current?.resetCamera();
-              setCameraLabel('Overview');
             }}
+            onToggleLandscapeFullscreen={handleToggleLandscapeFullscreen}
             onReplayLastShot={() => engineRef.current?.triggerReplayLastShot()}
             onConfirmPlacement={() => engineRef.current?.confirmBallPlacement()}
             onPracticePlaceBall={() => engineRef.current?.beginPracticeBallPlace()}
@@ -290,6 +392,7 @@ export const App: React.FC = () => {
             onRematch={() => {
               setLastReward(null);
               setSpin({ side: 0, top: 0 });
+              setCameraSelection('AIM');
               engineRef.current?.rematch();
             }}
             onReturnMenu={() => {

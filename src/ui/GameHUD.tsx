@@ -2,12 +2,16 @@ import React, { useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  Compass,
   Crosshair,
+  Eye,
   Film,
   Hand,
+  Maximize2,
+  Minimize2,
   Pause,
-  RotateCcw,
   RefreshCw,
+  RotateCcw,
   Undo2,
   X,
 } from 'lucide-react';
@@ -15,12 +19,15 @@ import { BALL_COLORS } from '../core/constants';
 import type { BallGroup, BallId, BallState, MatchState, SpinInput } from '../core/types';
 import type { MatchRewardResult } from '../progression/ProgressionSystem';
 
+export type PlayCameraSelection = 'AIM' | 'TOP_VIEW' | 'FREE_VIEW';
+
 interface GameHUDProps {
   matchState: MatchState;
   balls: readonly BallState[];
   spin: SpinInput;
   fineAim: boolean;
-  cameraLabel: string;
+  cameraSelection: PlayCameraSelection;
+  isFullscreen: boolean;
   canReplay: boolean;
   callout: { title: string; subtitle?: string; tone: 'neutral' | 'positive' | 'foul' } | null;
   lastReward: MatchRewardResult | null;
@@ -29,8 +36,9 @@ interface GameHUDProps {
   onReleaseShot: () => void;
   onSpinChange: (spin: SpinInput) => void;
   onToggleFineAim: () => void;
-  onToggleCamera: () => void;
+  onSelectCameraMode: (mode: PlayCameraSelection) => void;
   onResetCamera: () => void;
+  onToggleLandscapeFullscreen: () => void;
   onReplayLastShot: () => void;
   onConfirmPlacement: () => void;
   onPracticePlaceBall: () => void;
@@ -48,7 +56,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   balls,
   spin,
   fineAim,
-  cameraLabel,
+  cameraSelection,
+  isFullscreen,
   canReplay,
   callout,
   lastReward,
@@ -57,8 +66,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onReleaseShot,
   onSpinChange,
   onToggleFineAim,
-  onToggleCamera,
+  onSelectCameraMode,
   onResetCamera,
+  onToggleLandscapeFullscreen,
   onReplayLastShot,
   onConfirmPlacement,
   onPracticePlaceBall,
@@ -78,6 +88,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const canShoot =
     (matchState.phase === 'AIMING' || matchState.phase === 'SHOT_PREP') &&
     (matchState.activeTurn === 0 || matchState.mode === 'practice');
+
+  const isFreeView = cameraSelection === 'FREE_VIEW';
 
   const isBallInHand =
     matchState.phase === 'BALL_IN_HAND' &&
@@ -120,7 +132,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     );
   };
 
-  // Tactile vertical pull-back cue power handler
   const updatePowerFromClientY = (clientY: number) => {
     const el = powerTrackRef.current;
     if (!el) return;
@@ -153,7 +164,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     onReleaseShot();
   };
 
-  // Precision spin ball pad pointer handler
   const updateSpinFromEvent = (clientX: number, clientY: number) => {
     const el = spinPadRef.current;
     if (!el) return;
@@ -162,7 +172,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     const cy = rect.top + rect.height * 0.5;
     const maxR = rect.width * 0.42;
     let nx = (clientX - cx) / maxR;
-    let ny = -(clientY - cy) / maxR; // Up = topspin (+1), Down = backspin (-1)
+    let ny = -(clientY - cy) / maxR;
     const len = Math.hypot(nx, ny);
     if (len > 1) {
       nx /= len;
@@ -220,6 +230,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         <div className="hud-top-actions interactive">
+          <button
+            className="btn btn-ghost btn-icon"
+            onClick={onToggleLandscapeFullscreen}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Landscape'}
+          >
+            {isFullscreen ? (
+              <Minimize2 size={16} strokeWidth={1.5} />
+            ) : (
+              <Maximize2 size={16} strokeWidth={1.5} />
+            )}
+          </button>
           {canReplay && !isMatchEnded && (
             <button
               className="btn btn-ghost btn-icon"
@@ -227,7 +249,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               aria-label="Replay last shot"
               title="Replay last shot"
             >
-              <Film size={17} strokeWidth={1.5} />
+              <Film size={16} strokeWidth={1.5} />
             </button>
           )}
           <button
@@ -235,7 +257,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => setPaused(true)}
             aria-label="Pause match"
           >
-            <Pause size={17} strokeWidth={1.5} />
+            <Pause size={16} strokeWidth={1.5} />
           </button>
         </div>
       </div>
@@ -248,8 +270,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Right-Edge Ergonomic Pull-Back Cue Power Slider */}
-      {canShoot && !paused && !isMatchEnded && (
+      {/* Right-Edge Ergonomic Pull-Back Cue Power Slider (Active in Aim & Top View) */}
+      {canShoot && !isFreeView && !paused && !isMatchEnded && (
         <div className="power-rail-wrap interactive">
           <div
             ref={powerTrackRef}
@@ -276,6 +298,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <span className="power-label mono">
             {pullPct < 0.05 && pullPct > 0 ? 'Cancel' : 'Power'}
           </span>
+        </div>
+      )}
+
+      {/* Free View Indicator Bar */}
+      {canShoot && isFreeView && !paused && !isMatchEnded && (
+        <div className="panel free-view-hint interactive">
+          <Compass size={15} strokeWidth={1.6} style={{ color: 'var(--accent)' }} />
+          <span>Free View · Drag to orbit · Pinch to zoom</span>
+          <button
+            className="btn btn-primary btn-sm"
+            style={{ minHeight: 28, padding: '0 10px' }}
+            onClick={() => onSelectCameraMode('AIM')}
+          >
+            Back to Aim
+          </button>
         </div>
       )}
 
@@ -370,7 +407,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Bottom Controls Strip */}
+      {/* Bottom Controls Strip: Spin, Fine Aim, Segmented Camera Mode (Aim | Top | Free), Reset */}
       <div className="hud-bottom">
         <div className="hud-controls-left interactive">
           <button
@@ -393,13 +430,33 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={onToggleFineAim}
           >
             <Crosshair size={15} strokeWidth={1.6} />
-            Fine Aim
+            Fine
           </button>
 
-          <button className="btn btn-ghost btn-sm" onClick={onToggleCamera}>
-            <Camera size={15} strokeWidth={1.6} />
-            {cameraLabel}
-          </button>
+          {/* 3-Mode Camera Switcher: Aim | Top (lights hidden) | Free (360° orbit while aiming) */}
+          <div className="cam-segment" role="group" aria-label="Camera views">
+            <button
+              className={`cam-seg-btn ${cameraSelection === 'AIM' ? 'active' : ''}`}
+              onClick={() => onSelectCameraMode('AIM')}
+            >
+              <Camera size={14} strokeWidth={1.6} />
+              Aim
+            </button>
+            <button
+              className={`cam-seg-btn ${cameraSelection === 'TOP_VIEW' ? 'active' : ''}`}
+              onClick={() => onSelectCameraMode('TOP_VIEW')}
+            >
+              <Eye size={14} strokeWidth={1.6} />
+              Top
+            </button>
+            <button
+              className={`cam-seg-btn ${cameraSelection === 'FREE_VIEW' ? 'active' : ''}`}
+              onClick={() => onSelectCameraMode('FREE_VIEW')}
+            >
+              <Compass size={14} strokeWidth={1.6} />
+              Free
+            </button>
+          </div>
 
           <button
             className="btn btn-ghost btn-icon"
@@ -424,7 +481,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               disabled={!canReplay}
             >
               <Undo2 size={15} strokeWidth={1.6} />
-              Repeat Shot
+              Repeat
             </button>
             <button className="btn btn-ghost btn-sm" onClick={onRematch}>
               <RefreshCw size={15} strokeWidth={1.6} />

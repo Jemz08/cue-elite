@@ -159,6 +159,8 @@ export interface MatchState {
 export type CameraMode =
   | 'MENU_ORBIT'
   | 'AIM'
+  | 'TOP_VIEW'
+  | 'FREE_VIEW'
   | 'OVERVIEW'
   | 'SHOT_FOLLOW'
   | 'REPLAY'

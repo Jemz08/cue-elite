@@ -3,8 +3,12 @@ import type { SceneEngine } from '../render/SceneEngine';
 
 /**
  * Multi-touch & desktop pointer gesture controller for the 3D canvas.
- * Guarantees zero conflict between aiming, camera zoom, ball-in-hand placement,
- * and 3D showroom inspection.
+ * Conflict-free routing across:
+ * - AIM: horizontal drag rotates aim smoothly, vertical drag adjusts elevation
+ * - TOP_VIEW: drag rotates aim smoothly, quick tap on felt snaps aim toward tapped target!
+ * - FREE_VIEW: drag orbits 360° & tilts camera freely while aim stays locked!
+ * - BALL_IN_HAND: drag positions cue ball on felt
+ * - Two-finger pinch / mouse wheel: zooms camera in any mode
  */
 export class TouchInputController {
   private canvas: HTMLCanvasElement;
@@ -12,6 +16,7 @@ export class TouchInputController {
   private getScreen: () => ActiveScreen;
 
   private activePointers = new Map<number, { x: number; y: number }>();
+  private pointerStart = new Map<number, { x: number; y: number; moved: number }>();
   private lastPinchDist = 0;
   private isDraggingPlacement = false;
 
@@ -48,6 +53,7 @@ export class TouchInputController {
     this.engine.audio.unlock();
     this.canvas.setPointerCapture?.(e.pointerId);
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.pointerStart.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
 
     if (this.activePointers.size === 2) {
       this.lastPinchDist = this.computePinchDistance();
@@ -70,6 +76,11 @@ export class TouchInputController {
     const dy = e.clientY - prev.y;
     prev.x = e.clientX;
     prev.y = e.clientY;
+
+    const startRec = this.pointerStart.get(e.pointerId);
+    if (startRec) {
+      startRec.moved += Math.hypot(dx, dy);
+    }
 
     // Two-finger pinch zoom across gameplay & showrooms
     if (this.activePointers.size === 2) {
@@ -100,19 +111,47 @@ export class TouchInputController {
         return;
       }
 
+      const camMode = this.engine.getCameraMode();
+
+      // FREE VIEW: drag freely orbits 360° and tilts camera without disturbing locked aim!
+      if (camMode === 'FREE_VIEW') {
+        this.engine.orbitFreeCamera(dx, dy);
+        return;
+      }
+
       if (phase === 'AIMING' || phase === 'SHOT_PREP') {
-        // Horizontal drag rotates aim smoothly; small vertical drag gently tilts aim camera height
-        const radPerPx = 0.0046;
-        this.engine.rotateAim(dx * radPerPx);
-        if (Math.abs(dy) > Math.abs(dx) * 1.4) {
-          this.engine.adjustAimElevation(dy * 0.45);
+        if (camMode === 'TOP_VIEW') {
+          // Smooth precision rotation in Top View (use dominant drag axis or horizontal sweep)
+          const radPerPx = 0.0042;
+          this.engine.rotateAim(dx * radPerPx + dy * radPerPx * 0.35);
+        } else {
+          // Behind-cue AIM view: horizontal drag aims, strong vertical drag tilts camera pitch
+          const radPerPx = 0.0046;
+          this.engine.rotateAim(dx * radPerPx);
+          if (Math.abs(dy) > Math.abs(dx) * 1.45) {
+            this.engine.adjustAimElevation(dy * 0.45);
+          }
         }
       }
     }
   }
 
   private handlePointerUp(e: PointerEvent): void {
+    const startRec = this.pointerStart.get(e.pointerId);
     this.activePointers.delete(e.pointerId);
+    this.pointerStart.delete(e.pointerId);
+
+    // Quick single tap in TOP_VIEW snaps aim directly toward the tapped felt spot / ball!
+    if (
+      startRec &&
+      startRec.moved < 8 &&
+      this.activePointers.size === 0 &&
+      this.getScreen() === 'PLAYING' &&
+      this.engine.getCameraMode() === 'TOP_VIEW'
+    ) {
+      this.engine.aimAtScreenPoint(e.clientX, e.clientY);
+    }
+
     if (this.activePointers.size < 2) {
       this.lastPinchDist = 0;
     }
@@ -153,5 +192,6 @@ export class TouchInputController {
     this.canvas.removeEventListener('wheel', this.onWheelBound);
     window.removeEventListener('keydown', this.onKeyDownBound);
     this.activePointers.clear();
+    this.pointerStart.clear();
   }
 }

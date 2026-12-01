@@ -975,7 +975,107 @@ body,
   z-index: 20;
 }
 
-@media (max-width: 720px) {
+/* Segmented Camera Switcher (Aim / Top / Free) */
+.cam-segment {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: rgba(18, 17, 16, 0.88);
+  border: 1px solid var(--border-hairline);
+}
+
+.cam-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.cam-seg-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.free-view-hint {
+  position: absolute;
+  bottom: calc(68px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Portrait -> Landscape One-Tap Prompt Banner */
+.landscape-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(20, 19, 18, 0.94);
+  border: 1px solid var(--accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  max-width: 92vw;
+}
+
+/* Compact Landscape Mobile Phones (height <= 500px) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu-layout {
+    padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right))
+      calc(10px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  }
+  .menu-rail {
+    width: 268px;
+    gap: 8px;
+  }
+  .menu-primary-btn {
+    min-height: 44px;
+  }
+  .menu-tile {
+    min-height: 52px;
+    padding: 8px 10px;
+  }
+  .hud-root {
+    padding: calc(6px + var(--safe-top)) calc(10px + var(--safe-right))
+      calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
+  }
+  .scoreboard {
+    padding: 5px 10px;
+  }
+  .power-track {
+    width: 48px;
+    height: min(210px, 54vh);
+  }
+  .spin-trigger {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 720px) {
   .menu-layout {
     background: linear-gradient(
       to top,
@@ -1002,3 +1102,4 @@ body,
     display: none;
   }
 }
+

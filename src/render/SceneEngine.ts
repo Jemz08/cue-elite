@@ -71,6 +71,7 @@ export class SceneEngine {
 
   private roomGroup: THREE.Group;
   private tableGroup: THREE.Group | null = null;
+  private overheadLamp: THREE.Object3D | null = null;
   private ballRenderer: BallRenderer;
   private aimVisuals: AimVisuals;
   private effects: EffectsManager;
@@ -97,7 +98,7 @@ export class SceneEngine {
   private fineAim = false;
   private placementBallId: BallId = 0;
   private placementCandidate: Vec2 = { x: -0.635, z: 0 };
-  private preferredPlayCamera: 'AIM' | 'OVERVIEW' = 'AIM';
+  private preferredPlayCamera: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW' = 'AIM';
 
   // AI turn orchestration
   private pendingAI: AIShotDecision | null = null;
@@ -322,8 +323,10 @@ export class SceneEngine {
     if (this.tableGroup) {
       disposeObject3D(this.tableGroup);
       this.tableGroup = null;
+      this.overheadLamp = null;
     }
     this.tableGroup = buildPoolTable3D(custom, this.physics.table);
+    this.overheadLamp = this.tableGroup.getObjectByName('OverheadLamp') ?? null;
     this.scene.add(this.tableGroup);
 
     const tableDef = getTableDef(custom.tableId);
@@ -527,21 +530,56 @@ export class SceneEngine {
     return ok;
   }
 
+  getCameraMode(): CameraMode {
+    return this.cameraCtrl.getMode();
+  }
+
+  setPlayCameraMode(mode: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW'): CameraMode {
+    if (this.currentScreen !== 'PLAYING') return this.cameraCtrl.getMode();
+    if (mode === 'FREE_VIEW' && this.cameraCtrl.getMode() !== 'FREE_VIEW') {
+      this.cameraCtrl.syncFreeViewToAim(this.aimAngle);
+    }
+    this.preferredPlayCamera = mode;
+    this.cameraCtrl.setMode(mode);
+    return this.cameraCtrl.getMode();
+  }
+
   toggleCameraView(): CameraMode {
     if (this.currentScreen !== 'PLAYING') return this.cameraCtrl.getMode();
-    if (this.preferredPlayCamera === 'AIM') {
-      this.preferredPlayCamera = 'OVERVIEW';
-      this.cameraCtrl.setMode('OVERVIEW');
-    } else {
-      this.preferredPlayCamera = 'AIM';
-      this.cameraCtrl.setMode('AIM');
+    const next: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW' =
+      this.preferredPlayCamera === 'AIM'
+        ? 'TOP_VIEW'
+        : this.preferredPlayCamera === 'TOP_VIEW'
+          ? 'FREE_VIEW'
+          : 'AIM';
+    return this.setPlayCameraMode(next);
+  }
+
+  orbitFreeCamera(dx: number, dy: number): void {
+    if (this.cameraCtrl.getMode() === 'FREE_VIEW') {
+      this.cameraCtrl.orbitFreeView(dx, dy);
     }
-    return this.cameraCtrl.getMode();
+  }
+
+  /** Tap-to-aim in Top View: snaps aim vector smoothly toward tapped spot on the felt */
+  aimAtScreenPoint(clientX: number, clientY: number): void {
+    if (!this.match.canHumanShoot() || this.isReplaying) return;
+    const pt = this.screenToFeltPoint(clientX, clientY);
+    const cue = this.physics.getBall(0);
+    if (!pt || !cue || cue.pocketed) return;
+    const dx = pt.x - cue.x;
+    const dz = pt.z - cue.z;
+    if (Math.hypot(dx, dz) > 0.04) {
+      this.aimAngle = Math.atan2(dz, dx);
+    }
   }
 
   resetCamera(): void {
     this.cameraCtrl.resetCamera();
     if (this.currentScreen === 'PLAYING') {
+      if (this.preferredPlayCamera === 'FREE_VIEW') {
+        this.cameraCtrl.syncFreeViewToAim(this.aimAngle);
+      }
       this.syncPlayCamera();
     }
   }
@@ -603,7 +641,7 @@ export class SceneEngine {
       this.placementBallId = 0;
       const cue = this.physics.getBall(0);
       this.placementCandidate = cue ? { x: cue.x, z: cue.z } : { x: -0.635, z: 0 };
-      this.cameraCtrl.setMode('OVERVIEW');
+      this.cameraCtrl.setMode('TOP_VIEW');
       this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true);
     }
   }
@@ -648,7 +686,7 @@ export class SceneEngine {
       this.placementBallId = 0;
       const cue = this.physics.getBall(0);
       this.placementCandidate = cue ? { x: cue.x, z: cue.z } : { x: -0.635, z: 0 };
-      this.cameraCtrl.setMode('OVERVIEW');
+      this.cameraCtrl.setMode('TOP_VIEW');
       this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true);
     } else if (state.phase === 'AIMING') {
       this.aimVisuals.updatePlacementRing(false);
@@ -658,7 +696,7 @@ export class SceneEngine {
       this.autoAimNearestLegalBall();
     } else if (state.phase === 'AI_THINKING') {
       this.aimVisuals.updatePlacementRing(false);
-      this.cameraCtrl.setMode('OVERVIEW');
+      this.cameraCtrl.setMode('TOP_VIEW');
       this.startAITurn(state);
     } else if ((state.phase === 'VICTORY' || state.phase === 'DEFEAT') && !this.matchRewardClaimed) {
       this.matchRewardClaimed = true;
@@ -717,7 +755,7 @@ export class SceneEngine {
   private syncPlayCamera(): void {
     const st = this.match.getState();
     if (st.phase === 'BALL_IN_HAND' || st.phase === 'AI_THINKING') {
-      this.cameraCtrl.setMode('OVERVIEW');
+      this.cameraCtrl.setMode('TOP_VIEW');
     } else if (st.phase === 'SIMULATING' || st.phase === 'SETTLING') {
       this.cameraCtrl.setMode('SHOT_FOLLOW');
     } else {
@@ -798,7 +836,7 @@ export class SceneEngine {
     // 7. Update pooled VFX
     this.effects.update(dt);
 
-    // 8. Update Camera smoothly
+    // 8. Update Camera smoothly & automatically hide overhead lights whenever elevated
     const cuePose = poses.find((p) => p.id === 0);
     const cuePos: Vec2 = cuePose ? { x: cuePose.x, z: cuePose.z } : { x: -0.635, z: 0 };
     const actionFocus = this.computeActionFocus(cuePos);
@@ -809,6 +847,10 @@ export class SceneEngine {
       actionFocus,
       cueShowroomOrigin: this.showroomOrigin,
     });
+
+    if (this.overheadLamp) {
+      this.overheadLamp.visible = !this.cameraCtrl.shouldHideOverheadLamp();
+    }
 
     // 9. Render scene
     this.renderer.render(this.scene, this.cameraCtrl.camera);
