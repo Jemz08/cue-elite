@@ -1,7 +1,12 @@
 import type { BallId, MatchState, ShotOutcome, Vec3 } from './types';
 
 export interface GameEventMap {
-  'physics:cueStrike': { power: number; position: Vec3; cueEffect: string };
+  'physics:cueStrike': {
+    power: number;
+    position: Vec3;
+    cueEffect: string;
+    angle?: number;
+  };
   'physics:ballHit': { ballA: BallId; ballB: BallId; speed: number; position: Vec3 };
   'physics:railHit': { ballId: BallId; speed: number; position: Vec3 };
   'physics:pocketed': { ballId: BallId; pocketIndex: number; position: Vec3; speed: number };
@@ -10,6 +15,10 @@ export interface GameEventMap {
   'match:callout': { title: string; subtitle?: string; tone: 'neutral' | 'positive' | 'foul' };
   'match:shotEvaluated': { outcome: ShotOutcome };
   'ui:click': { intensity?: 'light' | 'confirm' };
+  'audio:chalk': { intensity?: number };
+  'audio:cueEquip': { cueEffect: string; rarity: string };
+  'audio:cuePreview': { cueEffect: string; rarity: string; power?: number };
+  'audio:foul': { reason: string };
   'camera:trauma': { amount: number };
 }
 

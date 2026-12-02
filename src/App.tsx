@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Smartphone, X } from 'lucide-react';
+import { getCueDef } from './catalog/CuesCatalog';
 import { getDefaultTableCustomization } from './catalog/TablesCatalog';
 import type {
   AIDifficulty,
@@ -166,13 +167,31 @@ export const App: React.FC = () => {
             finalSave = { ...finalSave, tournament: updatedBracket };
             if (updatedBracket.champion) {
               finalSave = addXpAndCoins(finalSave, 350, updatedBracket.grandPrize);
+              const unlockedSecret = !finalSave.unlockedCues.includes('eclipse_singularity');
               finalSave = {
                 ...finalSave,
+                unlockedCues: unlockedSecret
+                  ? [...finalSave.unlockedCues, 'eclipse_singularity']
+                  : finalSave.unlockedCues,
+                cueLevels: unlockedSecret
+                  ? { ...finalSave.cueLevels, eclipse_singularity: 1 }
+                  : finalSave.cueLevels,
                 career: {
                   ...finalSave.career,
                   tournamentsWon: finalSave.career.tournamentsWon + 1,
                 },
               };
+              if (unlockedSecret) {
+                engineRef.current?.events.emit('audio:cueEquip', {
+                  cueEffect: 'eclipse',
+                  rarity: 'Secret',
+                });
+                setCallout({
+                  title: 'Secret Relic Unlocked',
+                  subtitle: 'ECLIPSE SINGULARITY added to your showroom',
+                  tone: 'positive',
+                });
+              }
             }
           }
 
@@ -214,7 +233,8 @@ export const App: React.FC = () => {
       mode: 'quick' | 'ai' | 'practice' | 'tournament',
       difficulty: AIDifficulty,
       opponentName?: string,
-      tournamentRound?: number
+      tournamentRound?: number,
+      practiceCueId?: string
     ) => {
       // Request landscape fullscreen automatically on Android mobile when launching a match
       if (window.innerHeight > window.innerWidth) {
@@ -225,7 +245,7 @@ export const App: React.FC = () => {
       setFineAim(false);
       setCameraSelection('AIM');
       setScreen('PLAYING');
-      engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound });
+      engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound, practiceCueId });
     },
     []
   );
@@ -248,7 +268,12 @@ export const App: React.FC = () => {
       const res = unlockCue(save, cueId);
       if (res.ok && res.updatedSave) {
         commitSave(() => res.updatedSave!);
-        engineRef.current?.events.emit('ui:click', { intensity: 'confirm' });
+        const def = getCueDef(cueId);
+        engineRef.current?.events.emit('audio:cueEquip', {
+          cueEffect: def.effectStyle,
+          rarity: def.rarity,
+        });
+        engineRef.current?.previewShowroomCueVfx();
       }
       return { ok: res.ok, reason: res.reason };
     },
@@ -411,10 +436,16 @@ export const App: React.FC = () => {
             save={save}
             onBack={() => navigateScreen('MENU')}
             onInspectCue={(id) => engineRef.current?.setShowroomCue(id)}
+            onPreviewVfx={() => engineRef.current?.previewShowroomCueVfx()}
+            onTryInPractice={(id) => launchMatch('practice', 'beginner', undefined, undefined, id)}
             onZoomChange={(z) => engineRef.current?.setShowroomCueZoom(z)}
             onEquipCue={(id) => {
               commitSave((prev) => ({ ...prev, equippedCueId: id }));
-              engineRef.current?.events.emit('ui:click', { intensity: 'confirm' });
+              const def = getCueDef(id);
+              engineRef.current?.events.emit('audio:cueEquip', {
+                cueEffect: def.effectStyle,
+                rarity: def.rarity,
+              });
             }}
             onUnlockCue={handleUnlockCue}
             onUpgradeCue={handleUpgradeCue}

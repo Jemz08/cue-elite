@@ -1,0 +1,22 @@
+{
+ "name": "smoke-burst",
+ "cols": 8,
+ "rows": 8,
+ "frames": 64,
+ "cell": 256,
+ "mode": "smoke",
+ "loop": false,
+ "source": "smoke-burst.mp4",
+ "sourceFps": 24.0,
+ "seconds": [
+  0.125,
+  4.0
+ ],
+ "crop": [
+  0,
+  0,
+  960,
+  960
+ ],
+ "naturalDuration": 3.917
+}

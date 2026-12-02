@@ -8,7 +8,7 @@ import {
   getCueStatsAtLevel,
 } from '../catalog/CuesCatalog';
 import { getLightingOption, getTableDef } from '../catalog/TablesCatalog';
-import { BALL_RADIUS, TABLE_SURFACE_Y } from '../core/constants';
+import { TABLE_SURFACE_Y } from '../core/constants';
 import { EventBus } from '../core/events';
 import type {
   AIDifficulty,
@@ -29,7 +29,8 @@ import { MatchStateMachine } from '../rules/MatchStateMachine';
 import { AimVisuals } from './AimVisuals';
 import { BallRenderer } from './BallRenderer';
 import { CameraController } from './CameraController';
-import { buildCueStick3D } from './CueBuilder';
+import { buildCueStick3D, updateCueVisuals } from './CueBuilder';
+import { getMenuCuePose, MIN_CUE_ELEVATION, solveCuePose } from './CuePlacement';
 import { EffectsManager } from './EffectsManager';
 import { disposeObject3D } from './ProceduralTextures';
 import { buildClubRoom3D, buildPoolTable3D } from './TableBuilder';
@@ -80,20 +81,31 @@ export class SceneEngine {
   private activeCuePivot = new THREE.Group();
   private activeCueMesh: THREE.Group | null = null;
   private activeCueId = '';
+  private practiceCueOverrideId: string | null = null;
+  private currentCueElevation = MIN_CUE_ELEVATION;
+  private elapsedTime = 0;
 
   // Dedicated 3D Cue Showroom rig (elevated studio stage cleanly above room)
   private showroomOrigin = new THREE.Vector3(0, 6.0, 0);
   private showroomGroup = new THREE.Group();
+  private showroomAccentLight!: THREE.PointLight;
   private showroomCueMesh: THREE.Group | null = null;
   private showroomCueId = '';
   private showroomYaw = 0.28;
   private showroomPitch = 0.14;
   private showroomAutoSpin = true;
+  private showroomPreviewCharge = 0;
 
   // Player aiming & interaction state
   private aimAngle = 0;
   private pullPower = 0;
   private cueStrikeAnim = 0; // > 0 while cue thrusts forward into ball
+  private strikeSnapshot: {
+    cueBallPos: Vec2;
+    aimAngle: number;
+    spin: SpinInput;
+    startPullback: number;
+  } | null = null;
   private spin: SpinInput = { side: 0, top: 0 };
   private fineAim = false;
   private placementBallId: BallId = 0;
@@ -202,14 +214,17 @@ export class SceneEngine {
     this.activeCuePivot.name = 'ActiveCueRig';
     this.scene.add(this.activeCuePivot);
 
-    // Cue Showroom studio light + mount
+    // Cue Showroom studio light rig (warm key + cool specular rim + dynamic cue-accent fill!)
     this.showroomGroup.position.copy(this.showroomOrigin);
-    const studioKey = new THREE.DirectionalLight(0xfff6e8, 2.4);
-    studioKey.position.set(1.2, 1.8, 2.0);
+    const studioKey = new THREE.DirectionalLight(0xfff6e8, 2.75);
+    studioKey.position.set(1.2, 1.9, 2.2);
     this.showroomGroup.add(studioKey);
-    const studioRim = new THREE.DirectionalLight(0x9ec5ff, 1.1);
-    studioRim.position.set(-1.5, -0.6, -1.5);
+    const studioRim = new THREE.DirectionalLight(0x9ec5ff, 1.35);
+    studioRim.position.set(-1.6, -0.5, -1.6);
     this.showroomGroup.add(studioRim);
+    this.showroomAccentLight = new THREE.PointLight(0xd8b572, 2.2, 4.2, 1.8);
+    this.showroomAccentLight.position.set(0.0, -0.45, 0.72);
+    this.showroomGroup.add(this.showroomAccentLight);
     this.scene.add(this.showroomGroup);
 
     // Apply initial table, cue & quality
@@ -345,6 +360,10 @@ export class SceneEngine {
     this.effects.applyTableTheme(tableDef);
   }
 
+  private getActivePlayCueId(): string {
+    return this.practiceCueOverrideId ?? this.saveSnapshot.equippedCueId;
+  }
+
   setEquippedCue(cueId: string): void {
     if (this.activeCueId === cueId && this.activeCueMesh) return;
     if (this.activeCueMesh) {
@@ -354,6 +373,7 @@ export class SceneEngine {
     this.activeCueId = cueId;
     this.activeCueMesh = buildCueStick3D(cueId);
     this.activeCuePivot.add(this.activeCueMesh);
+    this.effects.prewarmForCueEffect(getCueDef(cueId).effectStyle);
   }
 
   /** Set which cue is currently displayed inside the interactive 3D Cue Showroom */
@@ -364,6 +384,7 @@ export class SceneEngine {
       this.showroomCueMesh = null;
     }
     this.showroomCueId = cueId;
+    const def = getCueDef(cueId);
     this.showroomCueMesh = buildCueStick3D(cueId);
     // Center the 1.46m cue horizontally around local origin
     this.showroomCueMesh.position.x = 0.73;
@@ -371,6 +392,22 @@ export class SceneEngine {
     wrapper.add(this.showroomCueMesh);
     this.showroomCueMesh = wrapper;
     this.showroomGroup.add(wrapper);
+
+    this.showroomAccentLight.color.set(def.accentColor);
+    this.effects.prewarmForCueEffect(def.effectStyle);
+  }
+
+  /** Fires a live 3D flipbook + aura surge + signature strike sound right in the Cue Showroom */
+  previewShowroomCueVfx(): void {
+    this.audio.unlock();
+    const def = getCueDef(this.showroomCueId || this.saveSnapshot.equippedCueId);
+    this.showroomPreviewCharge = 1.0;
+    this.effects.triggerShowroomPreview(this.showroomOrigin, def.effectStyle);
+    this.events.emit('audio:cuePreview', {
+      cueEffect: def.effectStyle,
+      rarity: def.rarity,
+      power: 0.92,
+    });
   }
 
   rotateShowroomCue(dx: number, dy: number): void {
@@ -408,17 +445,26 @@ export class SceneEngine {
     difficulty: AIDifficulty;
     opponentName?: string;
     tournamentRound?: number;
+    practiceCueId?: string;
   }): void {
     this.audio.unlock();
     this.isReplaying = false;
     this.replayRestoreBalls = null;
     this.pendingAI = null;
     this.matchRewardClaimed = false;
+    this.strikeSnapshot = null;
+    this.cueStrikeAnim = 0;
+    this.currentCueElevation = MIN_CUE_ELEVATION;
     this.spin = { side: 0, top: 0 };
     this.pullPower = 0;
     this.preferredPlayCamera = 'AIM';
 
-    const cueDef = getCueDef(this.saveSnapshot.equippedCueId);
+    // Allow trying any cue (including locked Secret/Mythic/Legend cues) inside Practice Mode!
+    this.practiceCueOverrideId = options.mode === 'practice' && options.practiceCueId ? options.practiceCueId : null;
+    const playCueId = this.getActivePlayCueId();
+    this.setEquippedCue(playCueId);
+
+    const cueDef = getCueDef(playCueId);
     const cueLv = this.saveSnapshot.cueLevels[cueDef.id] ?? 1;
     const mult = getCueGameplayMultipliers(getCueStatsAtLevel(cueDef, cueLv));
 
@@ -443,6 +489,7 @@ export class SceneEngine {
       difficulty: s.difficulty,
       opponentName: s.playerNames[1],
       tournamentRound: s.tournamentRound,
+      practiceCueId: this.practiceCueOverrideId ?? undefined,
     });
   }
 
@@ -450,6 +497,14 @@ export class SceneEngine {
     this.isReplaying = false;
     this.replayRestoreBalls = null;
     this.pendingAI = null;
+    this.strikeSnapshot = null;
+    this.cueStrikeAnim = 0;
+    this.pullPower = 0;
+    this.audio.updatePullCharge(0, 'gold');
+    if (this.practiceCueOverrideId) {
+      this.practiceCueOverrideId = null;
+      this.setEquippedCue(this.saveSnapshot.equippedCueId);
+    }
     this.currentScreen = 'MENU';
     this.match.enterMenu(2026);
     this.cameraCtrl.setMode('MENU_ORBIT');
@@ -474,11 +529,11 @@ export class SceneEngine {
 
   setSpin(spin: SpinInput): void {
     const len = Math.hypot(spin.side, spin.top);
-    if (len > 1) {
-      this.spin = { side: spin.side / len, top: spin.top / len };
-    } else {
-      this.spin = { side: spin.side, top: spin.top };
+    const next = len > 1 ? { side: spin.side / len, top: spin.top / len } : { side: spin.side, top: spin.top };
+    if (Math.hypot(next.side - this.spin.side, next.top - this.spin.top) > 0.12) {
+      this.events.emit('audio:chalk', { intensity: 0.45 });
     }
+    this.spin = next;
   }
 
   getSpin(): SpinInput {
@@ -486,32 +541,49 @@ export class SceneEngine {
   }
 
   setPullPower(power01: number): void {
+    const cueDef = getCueDef(this.getActivePlayCueId());
     if (!this.match.canHumanShoot() || this.isReplaying) {
       this.pullPower = 0;
+      this.audio.updatePullCharge(0, cueDef.effectStyle);
       return;
     }
     this.pullPower = Math.max(0, Math.min(1, power01));
     this.match.setShotPreparing(this.pullPower > 0.02);
+    this.audio.updatePullCharge(this.pullPower, cueDef.effectStyle);
   }
 
   releaseShot(): boolean {
+    const cueDef = getCueDef(this.getActivePlayCueId());
     if (!this.match.canHumanShoot() || this.isReplaying) {
       this.pullPower = 0;
+      this.audio.updatePullCharge(0, cueDef.effectStyle);
       return false;
     }
     const power = this.pullPower;
     this.pullPower = 0;
+    this.audio.updatePullCharge(0, cueDef.effectStyle);
     if (power < 0.05) {
       this.match.setShotPreparing(false);
       return false;
     }
 
     this.audio.unlock();
-    const cueDef = getCueDef(this.saveSnapshot.equippedCueId);
     const cueLv = this.saveSnapshot.cueLevels[cueDef.id] ?? 1;
     const mult = getCueGameplayMultipliers(getCueStatsAtLevel(cueDef, cueLv));
 
-    this.cueStrikeAnim = 0.22;
+    // Lock strike origin at cue ball position BEFORE velocity moves it so the cue
+    // executes a crisp physical follow-through and NEVER chases the ball through rails!
+    const cueBall = this.physics.getBall(0);
+    if (cueBall) {
+      this.strikeSnapshot = {
+        cueBallPos: { x: cueBall.x, z: cueBall.z },
+        aimAngle: this.aimAngle,
+        spin: { ...this.spin },
+        startPullback: 0.036 + power * 0.25,
+      };
+    }
+
+    this.cueStrikeAnim = 0.28;
     const ok = this.match.executeShot(
       { angle: this.aimAngle, power, spin: { ...this.spin } },
       {
@@ -526,6 +598,9 @@ export class SceneEngine {
       // Reset spin gently after strike like real pool
       this.spin = { side: 0, top: 0 };
       this.cameraCtrl.setMode('SHOT_FOLLOW');
+    } else {
+      this.strikeSnapshot = null;
+      this.cueStrikeAnim = 0;
     }
     return ok;
   }
@@ -694,6 +769,9 @@ export class SceneEngine {
         this.syncPlayCamera();
       }
       this.autoAimNearestLegalBall();
+      if (this.currentScreen === 'PLAYING' && (state.activeTurn === 0 || state.mode === 'practice')) {
+        this.events.emit('audio:chalk', { intensity: 0.42 });
+      }
     } else if (state.phase === 'AI_THINKING') {
       this.aimVisuals.updatePlacementRing(false);
       this.cameraCtrl.setMode('TOP_VIEW');
@@ -771,6 +849,7 @@ export class SceneEngine {
     if (this.paused) return;
 
     const dt = Math.min(Math.max(this.timer.getDelta(), 0), 0.1);
+    this.elapsedTime += dt;
 
     // FPS telemetry
     this.fpsFrames++;
@@ -814,9 +893,18 @@ export class SceneEngine {
 
         if (this.aiTimer >= this.pendingAI.thinkDuration) {
           const decision = this.pendingAI;
+          const cb = this.physics.getBall(0);
+          if (cb) {
+            this.strikeSnapshot = {
+              cueBallPos: { x: cb.x, z: cb.z },
+              aimAngle: decision.shot.angle,
+              spin: { ...decision.shot.spin },
+              startPullback: 0.036 + decision.shot.power * 0.25,
+            };
+          }
           this.pendingAI = null;
           this.pullPower = 0;
-          this.cueStrikeAnim = 0.22;
+          this.cueStrikeAnim = 0.28;
           this.match.executeShot(decision.shot, { fromAI: true });
           this.cameraCtrl.setMode('SHOT_FOLLOW');
         }
@@ -827,16 +915,13 @@ export class SceneEngine {
     const poses = this.physics.getInterpolatedPoses(alpha);
     this.ballRenderer.syncPoses(poses);
 
-    // 5. Update 3D cue stick & aim guidelines
+    // 5. Update 3D cue stick (collision-free elevation!) & aim guidelines
     this.updateCueAndAim(dt);
 
-    // 6. Animate Showroom cue & floating cue ring accents
+    // 6. Animate Showroom cue & live cue VFX aura shaders / bolts / orbiting rings
     this.updateShowroomAndAccents(dt);
 
-    // 7. Update pooled VFX
-    this.effects.update(dt);
-
-    // 8. Update Camera smoothly & automatically hide overhead lights whenever elevated
+    // 7. Update Camera smoothly & automatically hide overhead lights whenever elevated
     const cuePose = poses.find((p) => p.id === 0);
     const cuePos: Vec2 = cuePose ? { x: cuePose.x, z: cuePose.z } : { x: -0.635, z: 0 };
     const actionFocus = this.computeActionFocus(cuePos);
@@ -852,6 +937,10 @@ export class SceneEngine {
       this.overheadLamp.visible = !this.cameraCtrl.shouldHideOverheadLamp();
     }
 
+    // 8. Feed cue-ball energy trail & update pooled flipbook/ribbon/bolt VFX with current camera pos
+    this.effects.updateCueBallTrail(this.physics.getBall(0), dt);
+    this.effects.update(dt, this.cameraCtrl.camera.position);
+
     // 9. Render scene
     this.renderer.render(this.scene, this.cameraCtrl.camera);
   }
@@ -859,71 +948,99 @@ export class SceneEngine {
   private updateCueAndAim(dt: number): void {
     const st = this.match.getState();
     const cueBall = this.physics.getBall(0);
+    const cueDef = getCueDef(this.getActivePlayCueId());
 
     if (this.cueStrikeAnim > 0) {
       this.cueStrikeAnim = Math.max(0, this.cueStrikeAnim - dt);
+      if (this.cueStrikeAnim <= 0) {
+        this.strikeSnapshot = null;
+      }
     }
 
     const showCueInMenu = this.currentScreen === 'MENU' || this.currentScreen === 'MATCH_SETUP';
-    const showCueInPlay =
+    const isStrikeFollowThrough =
+      this.currentScreen === 'PLAYING' && !this.isReplaying && this.cueStrikeAnim > 0 && this.strikeSnapshot !== null;
+    const isAimingCue =
       this.currentScreen === 'PLAYING' &&
       !this.isReplaying &&
-      cueBall &&
+      cueBall !== undefined &&
       !cueBall.pocketed &&
-      (st.phase === 'AIMING' ||
-        st.phase === 'SHOT_PREP' ||
-        st.phase === 'AI_THINKING' ||
-        this.cueStrikeAnim > 0);
+      !cueBall.dropping &&
+      (st.phase === 'AIMING' || st.phase === 'SHOT_PREP' || st.phase === 'AI_THINKING');
 
     if (showCueInMenu) {
-      // Rest the equipped cue artfully along the side of the table in the Main Menu showcase
+      // Rest equipped cue artfully & collision-free across felt + front long rail
+      const menuPose = getMenuCuePose();
       this.activeCuePivot.visible = true;
-      this.activeCuePivot.position.set(0.35, 0.068, 0.72);
-      this.activeCuePivot.rotation.set(0, 0.06, -0.02);
+      this.activeCuePivot.position.copy(menuPose.tipPos);
+      this.activeCuePivot.quaternion.copy(menuPose.quaternion);
       this.aimVisuals.hideAim();
+      this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
       return;
     }
 
-    if (!showCueInPlay || !cueBall) {
+    if (!isStrikeFollowThrough && !isAimingCue) {
       this.activeCuePivot.visible = false;
       this.aimVisuals.hideAim();
+      this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
       return;
     }
 
     this.activeCuePivot.visible = true;
-    const pullback =
-      this.cueStrikeAnim > 0
-        ? -0.045 * (this.cueStrikeAnim / 0.22)
-        : 0.036 + this.pullPower * 0.26;
 
-    const dirX = Math.cos(this.aimAngle);
-    const dirZ = Math.sin(this.aimAngle);
+    const allBalls = this.physics.getBalls();
+    let pose;
+    if (isStrikeFollowThrough && this.strikeSnapshot) {
+      // Crisp physical forward strike from strike-moment anchor (NEVER chases flying cue ball!)
+      const totalDur = 0.28;
+      const elapsed = totalDur - this.cueStrikeAnim;
+      const thrustT = Math.min(1, elapsed / 0.068);
+      const easeThrust = 1 - Math.pow(1 - thrustT, 3);
+      const followThroughPb =
+        this.strikeSnapshot.startPullback + (-0.024 - this.strikeSnapshot.startPullback) * easeThrust;
 
-    // Offset cue tip subtly to visually reflect applied Spin (english/top/bottom)!
-    const rightX = -dirZ;
-    const rightZ = dirX;
-    const spinOffsetSide = this.spin.side * BALL_RADIUS * 0.45;
-    const spinOffsetTop = this.spin.top * BALL_RADIUS * 0.42;
+      pose = solveCuePose({
+        cueBallPos: this.strikeSnapshot.cueBallPos,
+        aimAngle: this.strikeSnapshot.aimAngle,
+        pullback: followThroughPb,
+        envelopePullback: this.strikeSnapshot.startPullback,
+        spin: this.strikeSnapshot.spin,
+        balls: allBalls,
+        prevElevation: this.currentCueElevation,
+        dt,
+      });
+    } else if (cueBall) {
+      const pullback = 0.036 + this.pullPower * 0.25;
+      pose = solveCuePose({
+        cueBallPos: { x: cueBall.x, z: cueBall.z },
+        aimAngle: this.aimAngle,
+        pullback,
+        envelopePullback: 0.286,
+        spin: this.spin,
+        balls: allBalls,
+        prevElevation: this.currentCueElevation,
+        dt,
+      });
+    }
 
-    this.activeCuePivot.position.set(
-      cueBall.x - dirX * (BALL_RADIUS + pullback) + rightX * spinOffsetSide,
-      TABLE_SURFACE_Y + BALL_RADIUS + spinOffsetTop + 0.008,
-      cueBall.z - dirZ * (BALL_RADIUS + pullback) + rightZ * spinOffsetSide
-    );
-    // Align cue's -X butt axis opposite to aim direction (+X points toward ball)
-    this.activeCuePivot.rotation.set(0, -this.aimAngle, -0.055);
+    if (pose) {
+      this.currentCueElevation = pose.elevation;
+      this.activeCuePivot.position.copy(pose.tipPos);
+      this.activeCuePivot.quaternion.copy(pose.quaternion);
+    }
 
-    // Render aim reticle only when human is aiming
-    if (
+    // Render aim reticle & charge-up ground aura only when human is aiming
+    const isHumanAiming =
+      isAimingCue &&
       (st.phase === 'AIMING' || st.phase === 'SHOT_PREP') &&
-      (st.activeTurn === 0 || st.mode === 'practice')
-    ) {
-      const cueDef = getCueDef(this.saveSnapshot.equippedCueId);
+      (st.activeTurn === 0 || st.mode === 'practice');
+
+    if (isHumanAiming && cueBall) {
       const cueLv = this.saveSnapshot.cueLevels[cueDef.id] ?? 1;
       const mult = getCueGameplayMultipliers(getCueStatsAtLevel(cueDef, cueLv));
       const legal = this.match.getLegalTargetsForActive();
       const pred = predictAim(
-        this.physics.getBalls(),
+        allBalls,
         this.physics.table,
         this.aimAngle,
         this.spin,
@@ -931,30 +1048,43 @@ export class SceneEngine {
         legal
       );
       this.aimVisuals.updateAim(pred);
+      this.effects.updateCueChargeAura(
+        dt,
+        true,
+        { x: cueBall.x, y: cueBall.y, z: cueBall.z },
+        this.pullPower,
+        cueDef.effectStyle
+      );
     } else {
       this.aimVisuals.hideAim();
+      this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
     }
   }
 
   private updateShowroomAndAccents(dt: number): void {
-    if (this.currentScreen === 'CUES' && this.showroomCueMesh) {
-      if (this.showroomAutoSpin) {
-        this.showroomYaw += dt * 0.45;
-      }
-      this.showroomCueMesh.rotation.set(this.showroomPitch, this.showroomYaw, 0.14);
+    const quality = this.saveSnapshot.graphics.quality;
+
+    if (this.showroomPreviewCharge > 0) {
+      this.showroomPreviewCharge = Math.max(0, this.showroomPreviewCharge - dt * 1.15);
     }
 
-    // Subtle animated floating rings on mythic Voidwalker cue
-    const animateOrbit = (obj: THREE.Object3D | null) => {
-      if (!obj) return;
-      obj.traverse((child) => {
-        if (child.userData.orbitSpin) {
-          child.rotation.x += dt * child.userData.orbitSpin;
-        }
-      });
-    };
-    animateOrbit(this.activeCueMesh);
-    animateOrbit(this.showroomCueMesh);
+    if (this.currentScreen === 'CUES' && this.showroomCueMesh) {
+      if (this.showroomAutoSpin) {
+        this.showroomYaw += dt * 0.42;
+      }
+      this.showroomCueMesh.rotation.set(this.showroomPitch, this.showroomYaw, 0.14);
+      updateCueVisuals(
+        this.showroomCueMesh,
+        dt,
+        this.elapsedTime,
+        0.22 + this.showroomPreviewCharge * 0.78,
+        quality
+      );
+    }
+
+    if (this.activeCuePivot.visible && this.activeCueMesh) {
+      updateCueVisuals(this.activeCueMesh, dt, this.elapsedTime, this.pullPower, quality);
+    }
   }
 
   private computeActionFocus(fallback: Vec2): Vec2 {

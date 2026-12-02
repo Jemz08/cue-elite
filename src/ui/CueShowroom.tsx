@@ -1,10 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpCircle, Check, Coins, Lock, ZoomIn } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpCircle,
+  Check,
+  Coins,
+  Lock,
+  Play,
+  Sparkles,
+  ZoomIn,
+} from 'lucide-react';
 import {
   CUES_CATALOG,
   getCueDef,
   getCueStatsAtLevel,
   getCueUpgradeCost,
+  getRarityTheme,
 } from '../catalog/CuesCatalog';
 import { MAX_CUE_LEVEL } from '../core/constants';
 import type { SaveData } from '../core/types';
@@ -13,13 +23,15 @@ interface CueShowroomProps {
   save: SaveData;
   onBack: () => void;
   onInspectCue: (cueId: string) => void;
+  onPreviewVfx: () => void;
+  onTryInPractice: (cueId: string) => void;
   onZoomChange: (zoom01: number) => void;
   onEquipCue: (cueId: string) => void;
   onUnlockCue: (cueId: string) => { ok: boolean; reason?: string };
   onUpgradeCue: (cueId: string) => { ok: boolean; reason?: string };
 }
 
-const PipGauge: React.FC<{ value: number }> = ({ value }) => {
+const PipGauge: React.FC<{ value: number; accent: string }> = ({ value, accent }) => {
   const full = Math.floor(value);
   const hasHalf = value - full >= 0.4;
   return (
@@ -30,6 +42,13 @@ const PipGauge: React.FC<{ value: number }> = ({ value }) => {
           className={`pip-cell ${
             idx < full ? 'filled' : idx === full && hasHalf ? 'partial' : ''
           }`}
+          style={
+            idx < full
+              ? { background: accent }
+              : idx === full && hasHalf
+                ? { background: accent, opacity: 0.48 }
+                : undefined
+          }
         />
       ))}
     </div>
@@ -40,6 +59,8 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
   save,
   onBack,
   onInspectCue,
+  onPreviewVfx,
+  onTryInPractice,
   onZoomChange,
   onEquipCue,
   onUnlockCue,
@@ -54,6 +75,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
   }, [selectedId, onInspectCue]);
 
   const cue = getCueDef(selectedId);
+  const rarityTheme = getRarityTheme(cue.rarity);
   const unlocked = save.unlockedCues.includes(cue.id);
   const equipped = save.equippedCueId === cue.id;
   const level = save.cueLevels[cue.id] ?? 1;
@@ -90,12 +112,27 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
               CUE SHOWROOM
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Drag to inspect 3D finish · zoom for detail
+              Drag to inspect finish &amp; aura · tap Test VFX to fire strike
             </div>
           </div>
         </div>
 
         <div className="telemetry-bar">
+          <button
+            className="btn btn-secondary btn-sm"
+            style={{
+              minHeight: 28,
+              padding: '0 10px',
+              fontSize: 12,
+              borderColor: rarityTheme.border,
+              color: rarityTheme.color,
+            }}
+            onClick={onPreviewVfx}
+          >
+            <Sparkles size={13} strokeWidth={1.8} />
+            Test VFX
+          </button>
+          <span className="v-divider" />
           <div className="telemetry-item" style={{ cursor: 'default' }}>
             <ZoomIn size={14} strokeWidth={1.6} />
             <input
@@ -109,7 +146,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
                 setZoom(z);
                 onZoomChange(z);
               }}
-              style={{ width: 78, accentColor: 'var(--accent)' }}
+              style={{ width: 72, accentColor: cue.accentColor }}
               aria-label="Inspect cue zoom"
             />
           </div>
@@ -122,7 +159,10 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
       </header>
 
       <div className="showroom-middle">
-        <aside className="panel inspector-card interactive">
+        <aside
+          className="panel inspector-card interactive"
+          style={{ borderColor: rarityTheme.tierRank >= 4 ? rarityTheme.border : undefined }}
+        >
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
             <div>
               <h2 className="display" style={{ margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.05 }}>
@@ -132,12 +172,33 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
                 {cue.subtitle}
               </div>
             </div>
-            <span className="rarity-tag">{cue.rarity}</span>
+            <span
+              className="rarity-tag"
+              style={{
+                color: rarityTheme.color,
+                background: rarityTheme.bg,
+                borderColor: rarityTheme.border,
+                boxShadow: rarityTheme.glow,
+              }}
+            >
+              {cue.rarity}
+            </span>
           </div>
 
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.48 }}>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.46 }}>
             {cue.description}
           </p>
+
+          <div
+            className="vfx-signature-pill"
+            style={{
+              borderColor: rarityTheme.border,
+              background: rarityTheme.tierRank >= 4 ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.03)',
+            }}
+          >
+            <Sparkles size={13} strokeWidth={1.7} style={{ color: rarityTheme.color, flexShrink: 0 }} />
+            <span>{cue.vfxSummary}</span>
+          </div>
 
           <div className="brass-rule" />
 
@@ -157,7 +218,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             ].map((row) => (
               <div key={row.label} className="stat-row">
                 <span>{row.label}</span>
-                <PipGauge value={row.val} />
+                <PipGauge value={row.val} accent={cue.accentColor} />
                 <span className="mono" style={{ textAlign: 'right', color: 'var(--text-primary)' }}>
                   {row.val.toFixed(1)}
                 </span>
@@ -195,10 +256,20 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
                 </button>
               </>
             ) : (
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleUnlock}>
-                <Lock size={14} strokeWidth={1.6} />
-                Unlock · {cue.unlockCost.toLocaleString()}
-              </button>
+              <>
+                <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleUnlock}>
+                  <Lock size={14} strokeWidth={1.6} />
+                  {cue.unlockCost.toLocaleString()}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  title="Test-drive this cue on the 3D table in Practice Mode"
+                  onClick={() => onTryInPractice(cue.id)}
+                >
+                  <Play size={14} strokeWidth={1.7} />
+                  Try
+                </button>
+              </>
             )}
           </div>
         </aside>
@@ -208,20 +279,36 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
         {CUES_CATALOG.map((item) => {
           const isUnlocked = save.unlockedCues.includes(item.id);
           const isEquipped = save.equippedCueId === item.id;
+          const theme = getRarityTheme(item.rarity);
           return (
             <button
               key={item.id}
               className={`item-pill ${selectedId === item.id ? 'selected' : ''}`}
+              style={
+                selectedId === item.id
+                  ? { borderColor: theme.border, boxShadow: theme.glow }
+                  : theme.tierRank >= 5
+                    ? { borderColor: 'rgba(255,255,255,0.14)' }
+                    : undefined
+              }
               onClick={() => setSelectedId(item.id)}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="item-swatch" style={{ background: item.accentColor }} />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <span
+                  className="item-swatch"
+                  style={{
+                    background: item.accentColor,
+                    boxShadow: theme.tierRank >= 4 ? `0 0 8px ${item.accentColor}` : undefined,
+                  }}
+                />
                 <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                   {isEquipped ? 'Active' : isUnlocked ? `Lv ${save.cueLevels[item.id] ?? 1}` : 'Locked'}
                 </span>
               </div>
-              <span style={{ fontSize: 13, fontWeight: 500 }}>{item.name}</span>
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{item.rarity}</span>
+              <span style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{item.name}</span>
+              <span style={{ fontSize: 11, color: theme.color, fontWeight: theme.tierRank >= 4 ? 600 : 400 }}>
+                {item.rarity}
+              </span>
             </button>
           );
         })}

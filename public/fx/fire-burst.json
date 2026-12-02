@@ -1,0 +1,22 @@
+{
+ "name": "fire-burst",
+ "cols": 8,
+ "rows": 8,
+ "frames": 64,
+ "cell": 256,
+ "mode": "add",
+ "loop": false,
+ "source": "fire-burst.mp4",
+ "sourceFps": 24.0,
+ "seconds": [
+  0.458,
+  3.458
+ ],
+ "crop": [
+  0,
+  0,
+  960,
+  960
+ ],
+ "naturalDuration": 3.042
+}

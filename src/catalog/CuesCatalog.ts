@@ -1,20 +1,21 @@
 import { MAX_CUE_LEVEL } from '../core/constants';
-import type { CueDefinition, CueStats } from '../core/types';
+import type { CueDefinition, CueRarity, CueStats } from '../core/types';
 
 export const CUES_CATALOG: CueDefinition[] = [
   {
     id: 'golden_monarch',
     name: 'GOLDEN MONARCH',
-    subtitle: 'Hand-Engraved Lacquer & Gold',
+    subtitle: 'Hand-Engraved Lacquer & 24k Gold',
     rarity: 'Pro',
     description:
-      'Piano-black lacquered maple butt inlaid with fluted 24k brushed gold crowns and balanced leather linen wrap.',
+      'Piano-black lacquered birdseye maple butt inlaid with fluted 24k brushed gold crowns, mother-of-pearl diamonds, and balanced Irish linen wrap.',
+    vfxSummary: 'Champagne Gold Spark Burst · Warm Brass Strike Resonance',
     baseStats: { power: 6, aim: 6, spin: 6, time: 6 },
     maxStats: { power: 8, aim: 8, spin: 8, time: 8 },
     unlockCost: 0,
     unlockRequirementText: 'Unlocked at start',
     minLevel: 1,
-    accentColor: '#D4AF6A',
+    accentColor: '#D8B572',
     primaryColor: '#161413',
     secondaryColor: '#D9B15F',
     effectStyle: 'gold',
@@ -22,27 +23,29 @@ export const CUES_CATALOG: CueDefinition[] = [
   {
     id: 'cyberstrike',
     name: 'CYBERSTRIKE',
-    subtitle: 'Vented Carbon Precision',
+    subtitle: '3K Vented Carbon Precision',
     rarity: 'Pro',
     description:
-      'Low-deflection aerospace carbon shaft paired with a machined titanium joint and electric-blue telemetry ribs.',
+      'Low-deflection aerospace 3K carbon shaft paired with a CNC titanium hexagonal joint, diamond-knurled grip, and electric-cyan telemetry strips.',
+    vfxSummary: 'Cyan Telemetry Pulse · Titanium Carbon Snap',
     baseStats: { power: 6, aim: 7, spin: 6, time: 6 },
     maxStats: { power: 8, aim: 9, spin: 8, time: 8 },
     unlockCost: 0,
     unlockRequirementText: 'Unlocked at start',
     minLevel: 1,
     accentColor: '#38BDF8',
-    primaryColor: '#1C222B',
+    primaryColor: '#1A2029',
     secondaryColor: '#2EA8E6',
     effectStyle: 'cyber',
   },
   {
     id: 'frostbite',
     name: 'FROSTBITE',
-    subtitle: 'Crystalline Glazed Shaft',
+    subtitle: 'Cryo-Crystalline Glazed Shaft',
     rarity: 'Master',
     description:
-      'Satin frost-finished composite shaft with faceted ice-crystal collar bands and cold steel counterbalance.',
+      'Satin glacial-composite shaft crowned with faceted refractive ice-crystal collars, frosted silver chevrons, and cold-steel counterbalance.',
+    vfxSummary: 'Frost Flipbook Shatter · Chilling Mist Aura & Ice Chime',
     baseStats: { power: 6, aim: 7, spin: 7, time: 7 },
     maxStats: { power: 8, aim: 9, spin: 9, time: 9 },
     unlockCost: 550,
@@ -59,7 +62,8 @@ export const CUES_CATALOG: CueDefinition[] = [
     subtitle: 'Forged Crimson Featherwork',
     rarity: 'Master',
     description:
-      'Carved rosewood and burnished copper butt adorned with swept wing guards and warm ember lacquer bands.',
+      'Carved cocobolo rosewood and burnished copper butt adorned with swept wing guards, gilded feather inlays, and radiant ember lacquer.',
+    vfxSummary: 'Phoenix Fire Flipbook Flash · Rising Ember Plume',
     baseStats: { power: 7, aim: 6, spin: 7, time: 6 },
     maxStats: { power: 9, aim: 8, spin: 9, time: 8 },
     unlockCost: 900,
@@ -76,13 +80,14 @@ export const CUES_CATALOG: CueDefinition[] = [
     subtitle: 'Blackened Scale & Magma Core',
     rarity: 'Elite',
     description:
-      'Dark forged metallic cue wrapped in sculpted dragon-scale relief rings with recessed molten crimson vents.',
+      'Dark forged Damascus-steel cue wrapped in sculpted dragon-scale relief collars with glowing recessed magma vents and crimson obsidian butt.',
+    vfxSummary: 'Molten Magma Shaft Aura · Fire Burst & Ember Trail',
     baseStats: { power: 8, aim: 7, spin: 7, time: 7 },
     maxStats: { power: 10, aim: 9, spin: 9, time: 9 },
     unlockCost: 1400,
     unlockRequirementText: '1,400 Coins · Level 3',
     minLevel: 3,
-    accentColor: '#DC2626',
+    accentColor: '#EF4444',
     primaryColor: '#1A1617',
     secondaryColor: '#B91C1C',
     effectStyle: 'flame',
@@ -93,7 +98,8 @@ export const CUES_CATALOG: CueDefinition[] = [
     subtitle: 'Obsidian & Spectral Edge',
     rarity: 'Elite',
     description:
-      'Matte dark steel chassis with sculpted crescent collar fins and restrained emerald-spectral inlay rings.',
+      'Matte blackened-steel chassis with twin sculpted crescent collar blades, stitched obsidian leather wrap, and luminous jade-spectral inlays.',
+    vfxSummary: 'Spectral Jade Wisp Aura · Ethereal Arc Trail & Glass Resonance',
     baseStats: { power: 7, aim: 8, spin: 8, time: 7 },
     maxStats: { power: 9, aim: 10, spin: 9, time: 9 },
     unlockCost: 1900,
@@ -105,12 +111,49 @@ export const CUES_CATALOG: CueDefinition[] = [
     effectStyle: 'spectral',
   },
   {
+    id: 'solaris_sovereign',
+    name: 'SOLARIS SOVEREIGN',
+    subtitle: 'Sunforged Aureate Corona',
+    rarity: 'Extraordinary',
+    description:
+      'Hand-gilded white-gold & obsidian-sunburst tournament shaft crowned with an orbiting solar corona ring, radiant flame filigree, and an incandescent sunstone pommel.',
+    vfxSummary: 'Solar Plasma Aura · Sunflare Flipbook Burst & Molten Gold Trail',
+    baseStats: { power: 8, aim: 8, spin: 8, time: 8 },
+    maxStats: { power: 10, aim: 9.5, spin: 9.5, time: 9.5 },
+    unlockCost: 2400,
+    unlockRequirementText: '2,400 Coins · Level 4',
+    minLevel: 4,
+    accentColor: '#FBBF24',
+    primaryColor: '#2B1B0E',
+    secondaryColor: '#F59E0B',
+    effectStyle: 'solar',
+  },
+  {
+    id: 'stormbringer',
+    name: 'STORMBRINGER EX',
+    subtitle: 'High-Voltage Arc Conduit',
+    rarity: 'Legend',
+    description:
+      'Aero-grade brushed storm titanium & cobalt carbon shaft armed with twin-coil Tesla arc conductors, illuminated plasma rails, and a live capacitor core.',
+    vfxSummary: 'Live Shaft Lightning Arcs · Thunderclap Flipbook & Chain Sparks',
+    baseStats: { power: 8.5, aim: 8, spin: 8, time: 8 },
+    maxStats: { power: 10, aim: 10, spin: 9.5, time: 9.5 },
+    unlockCost: 3100,
+    unlockRequirementText: '3,100 Coins · Level 5',
+    minLevel: 5,
+    accentColor: '#60A5FA',
+    primaryColor: '#0F1B2E',
+    secondaryColor: '#2563EB',
+    effectStyle: 'storm',
+  },
+  {
     id: 'voidwalker',
     name: 'VOIDWALKER',
     subtitle: 'Deep Nebula Obsidian',
     rarity: 'Mythic',
     description:
-      'Anodized obsidian-violet barrel featuring floating concentric joint rings and subtle astral dust finish.',
+      'Anodized obsidian-violet barrel featuring three floating concentric gravity rings, starlight lacquer finish, and faceted amethyst inlays.',
+    vfxSummary: 'Orbiting Void Halos · Arcane Vortex Flipbook & Nebula Ribbon',
     baseStats: { power: 8, aim: 8, spin: 8, time: 8 },
     maxStats: { power: 10, aim: 10, spin: 10, time: 9 },
     unlockCost: 2600,
@@ -127,7 +170,8 @@ export const CUES_CATALOG: CueDefinition[] = [
     subtitle: 'Faceted Refractive Crystal',
     rarity: 'Mythic',
     description:
-      'Precision-cut crystal prism shaft segments joined with mirror-polished platinum collars and diamond-knurled grip.',
+      'Precision-cut crystal prism shaft segments joined with mirror-polished platinum collars, prismatic refractor rings, and diamond-knurled silver wrap.',
+    vfxSummary: 'Prismatic Crystal Shimmer · Plasma Flare & Diamond Harmonic Chime',
     baseStats: { power: 8, aim: 8, spin: 8, time: 8 },
     maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
     unlockCost: 3400,
@@ -138,7 +182,113 @@ export const CUES_CATALOG: CueDefinition[] = [
     secondaryColor: '#94A3B8',
     effectStyle: 'diamond',
   },
+  {
+    id: 'chronos_celestial',
+    name: 'CHRONOS CELESTIAL',
+    subtitle: 'Astrolabe of Eternal Precision',
+    rarity: 'Mythic',
+    description:
+      'Midnight-sapphire celestial wood & rose-gold cue featuring three counter-rotating armillary astrolabe rings, glowing constellation runes, and a suspended hourglass crystal.',
+    vfxSummary: 'Rotating Rune Circle Aura · Celestial Vortex & Starlight Ribbon',
+    baseStats: { power: 8.5, aim: 8.5, spin: 8.5, time: 9 },
+    maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
+    unlockCost: 4200,
+    unlockRequirementText: '4,200 Coins · Level 6',
+    minLevel: 6,
+    accentColor: '#F5D08A',
+    primaryColor: '#0F1530',
+    secondaryColor: '#6366F1',
+    effectStyle: 'celestial',
+  },
+  {
+    id: 'eclipse_singularity',
+    name: 'ECLIPSE SINGULARITY',
+    subtitle: 'Forbidden Event-Horizon Relic',
+    rarity: 'Secret',
+    description:
+      'An impossible split-joint dark-matter cue bound by a hovering miniature singularity core, orbiting fractured obsidian shards, and a crimson-violet accretion corona.',
+    vfxSummary: 'Void Singularity Core · Event-Horizon Implosion & Accretion Ribbon',
+    baseStats: { power: 9, aim: 8.5, spin: 8.5, time: 8.5 },
+    maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
+    unlockCost: 5500,
+    unlockRequirementText: '5,500 Coins · Level 7 (or Win Tournament)',
+    minLevel: 7,
+    accentColor: '#F43F5E',
+    primaryColor: '#09070D',
+    secondaryColor: '#9333EA',
+    effectStyle: 'eclipse',
+    isSecret: true,
+  },
 ];
+
+export interface RarityTheme {
+  color: string;
+  bg: string;
+  border: string;
+  glow: string;
+  tierRank: number;
+}
+
+export function getRarityTheme(rarity: CueRarity): RarityTheme {
+  switch (rarity) {
+    case 'Secret':
+      return {
+        color: '#FDA4AF',
+        bg: 'linear-gradient(135deg, rgba(244,63,94,0.24), rgba(147,51,234,0.28))',
+        border: 'rgba(244, 63, 94, 0.58)',
+        glow: '0 0 18px rgba(244, 63, 94, 0.28)',
+        tierRank: 7,
+      };
+    case 'Mythic':
+      return {
+        color: '#DDD6FE',
+        bg: 'linear-gradient(135deg, rgba(167,139,250,0.22), rgba(245,208,138,0.18))',
+        border: 'rgba(167, 139, 250, 0.52)',
+        glow: '0 0 16px rgba(167, 139, 250, 0.22)',
+        tierRank: 6,
+      };
+    case 'Legend':
+      return {
+        color: '#93C5FD',
+        bg: 'linear-gradient(135deg, rgba(59,130,246,0.24), rgba(56,189,248,0.18))',
+        border: 'rgba(96, 165, 250, 0.52)',
+        glow: '0 0 16px rgba(59, 130, 246, 0.22)',
+        tierRank: 5,
+      };
+    case 'Extraordinary':
+      return {
+        color: '#FDE68A',
+        bg: 'linear-gradient(135deg, rgba(251,191,36,0.24), rgba(249,115,22,0.18))',
+        border: 'rgba(251, 191, 36, 0.52)',
+        glow: '0 0 14px rgba(251, 191, 36, 0.2)',
+        tierRank: 4,
+      };
+    case 'Elite':
+      return {
+        color: '#FCA5A5',
+        bg: 'rgba(239, 68, 68, 0.16)',
+        border: 'rgba(239, 68, 68, 0.42)',
+        glow: 'none',
+        tierRank: 3,
+      };
+    case 'Master':
+      return {
+        color: '#7DD3FC',
+        bg: 'rgba(56, 189, 248, 0.15)',
+        border: 'rgba(125, 211, 252, 0.38)',
+        glow: 'none',
+        tierRank: 2,
+      };
+    default:
+      return {
+        color: '#D8B572',
+        bg: 'rgba(216, 181, 114, 0.16)',
+        border: 'rgba(216, 181, 114, 0.36)',
+        glow: 'none',
+        tierRank: 1,
+      };
+  }
+}
 
 export function getCueDef(id: string): CueDefinition {
   return CUES_CATALOG.find((c) => c.id === id) ?? CUES_CATALOG[0];
@@ -160,14 +310,20 @@ export function getCueStatsAtLevel(cue: CueDefinition, level: number): CueStats 
 export function getCueUpgradeCost(cue: CueDefinition, currentLevel: number): number {
   if (currentLevel >= MAX_CUE_LEVEL) return 0;
   const rarityBase =
-    cue.rarity === 'Mythic'
-      ? 450
-      : cue.rarity === 'Elite'
-        ? 340
-        : cue.rarity === 'Master'
-          ? 240
-          : 160;
-  return Math.round(rarityBase * Math.pow(1.45, currentLevel - 1) / 10) * 10;
+    cue.rarity === 'Secret'
+      ? 620
+      : cue.rarity === 'Mythic'
+        ? 450
+        : cue.rarity === 'Legend'
+          ? 420
+          : cue.rarity === 'Extraordinary'
+            ? 380
+            : cue.rarity === 'Elite'
+              ? 340
+              : cue.rarity === 'Master'
+                ? 240
+                : 160;
+  return Math.round((rarityBase * Math.pow(1.45, currentLevel - 1)) / 10) * 10;
 }
 
 /**

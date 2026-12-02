@@ -1,0 +1,22 @@
+{
+ "name": "plasma-orb",
+ "cols": 8,
+ "rows": 8,
+ "frames": 64,
+ "cell": 256,
+ "mode": "add",
+ "loop": true,
+ "source": "plasma-orb.mp4",
+ "sourceFps": 24.0,
+ "seconds": [
+  0.583,
+  3.833
+ ],
+ "crop": [
+  32,
+  46,
+  917,
+  931
+ ],
+ "naturalDuration": 3.292
+}

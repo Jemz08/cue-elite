@@ -276,6 +276,432 @@ export function createSurfaceTexture(
   return tex;
 }
 
+/**
+ * High-craft procedural billiard shaft texture (fine birdseye Canadian maple, 3K aerospace carbon,
+ * frosted cryo grain, forged Damascus obsidian, gilded solar maple, celestial sapphire, or dark matter).
+ */
+export function createCueShaftTexture(
+  style: 'maple' | 'carbon' | 'ice' | 'obsidian' | 'solar' | 'storm' | 'celestial' | 'eclipse' | 'crystal',
+  baseHex: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 256);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 512, 256);
+
+  if (style === 'maple' || style === 'solar') {
+    // Rich birdseye maple longitudinal wood grain with subtle satin warmth
+    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0, baseHex);
+    grad.addColorStop(0.5, style === 'solar' ? '#F6DFAF' : '#F0D9B5');
+    grad.addColorStop(1, baseHex);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    for (let y = 0; y < 256; y += 3) {
+      const wave = Math.sin(y * 0.09) * 8 + Math.cos(y * 0.21) * 3;
+      ctx.strokeStyle =
+        y % 9 === 0
+          ? style === 'solar'
+            ? 'rgba(180,120,30,0.22)'
+            : 'rgba(130,90,45,0.18)'
+          : 'rgba(255,245,220,0.08)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(170, y + wave, 340, y - wave, 512, y);
+      ctx.stroke();
+    }
+    // Delicate birdseye figure flecks
+    for (let i = 0; i < 36; i++) {
+      const bx = (i * 137 + 19) % 512;
+      const by = (i * 71 + 11) % 256;
+      ctx.strokeStyle = 'rgba(125,82,36,0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.5 + (i % 3), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (style === 'carbon' || style === 'storm') {
+    // Tight 3K directional twill carbon weave
+    const step = 8;
+    for (let y = 0; y < 256; y += step) {
+      for (let x = 0; x < 512; x += step) {
+        const alt = ((x + y) / step) % 2 === 0;
+        ctx.fillStyle = alt ? 'rgba(255,255,255,0.085)' : 'rgba(0,0,0,0.34)';
+        ctx.fillRect(x, y, step * 0.55, step);
+        ctx.fillStyle = alt ? 'rgba(0,0,0,0.26)' : 'rgba(255,255,255,0.04)';
+        ctx.fillRect(x + step * 0.55, y, step * 0.45, step);
+      }
+    }
+    if (style === 'storm') {
+      // Hairline ionized cobalt power traces running along the shaft
+      ctx.strokeStyle = accentHex;
+      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 4; k++) {
+        const y = 32 + k * 64;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(180, y + 4);
+        ctx.lineTo(340, y - 4);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  } else if (style === 'ice' || style === 'crystal') {
+    const g = ctx.createLinearGradient(0, 0, 512, 256);
+    g.addColorStop(0, baseHex);
+    g.addColorStop(0.5, '#F4FAFF');
+    g.addColorStop(1, accentHex);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 24; i++) {
+      ctx.beginPath();
+      ctx.moveTo((i * 61) % 512, 0);
+      ctx.lineTo((i * 113 + 70) % 512, 256);
+      ctx.stroke();
+    }
+  } else {
+    // Forged Damascus / Obsidian / Celestial / Eclipse dark-matter shaft
+    for (let y = 0; y < 256; y += 3) {
+      const wave = Math.sin(y * 0.08) * 16 + Math.sin(y * 0.22) * 5;
+      ctx.strokeStyle =
+        y % 12 === 0
+          ? style === 'eclipse'
+            ? 'rgba(244,63,94,0.18)'
+            : style === 'celestial'
+              ? 'rgba(245,208,138,0.18)'
+              : 'rgba(255,255,255,0.07)'
+          : 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(170, y + wave, 340, y - wave, 512, y);
+      ctx.stroke();
+    }
+    if (style === 'celestial' || style === 'eclipse') {
+      for (let i = 0; i < 70; i++) {
+        const sx = (i * 193 + 17) % 512;
+        const sy = (i * 89 + 31) % 256;
+        ctx.fillStyle =
+          style === 'eclipse'
+            ? i % 3 === 0
+              ? 'rgba(244,63,94,0.45)'
+              : 'rgba(167,139,250,0.35)'
+            : i % 4 === 0
+              ? 'rgba(245,208,138,0.58)'
+              : 'rgba(255,255,255,0.42)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, i % 7 === 0 ? 1.7 : 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Tactile cue handle wrap texture: authentic double-pressed Irish linen, pebbled leather,
+ * CNC diamond knurling, or braided silk cord.
+ */
+export function createCueWrapTexture(
+  kind: 'linen' | 'leather' | 'knurl' | 'silk',
+  baseHex: string,
+  fleckHex: string
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (kind === 'linen') {
+    // Tightly wound Irish linen thread grooves + subtle contrasting speckling
+    for (let x = 0; x < 256; x += 2) {
+      ctx.fillStyle = x % 4 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.22)';
+      ctx.fillRect(x, 0, 1, 256);
+    }
+    ctx.fillStyle = fleckHex;
+    ctx.globalAlpha = 0.28;
+    for (let i = 0; i < 240; i++) {
+      const fx = (i * 53) % 256;
+      const fy = (i * 97 + 13) % 256;
+      ctx.fillRect(fx, fy, 2, 5);
+    }
+    ctx.globalAlpha = 1;
+  } else if (kind === 'knurl') {
+    // Precision machined cross-hatched diamond grip knurling
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1.2;
+    for (let i = -256; i < 512; i += 10) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 256, 256);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + 256, 0);
+      ctx.lineTo(i, 256);
+      ctx.stroke();
+    }
+  } else if (kind === 'silk') {
+    // Braided dark ceremonial silk wrap with subtle metallic thread glint
+    for (let x = 0; x < 256; x += 6) {
+      ctx.strokeStyle = x % 12 === 0 ? fleckHex : 'rgba(255,255,255,0.08)';
+      ctx.globalAlpha = x % 12 === 0 ? 0.35 : 0.6;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let y = 0; y <= 256; y += 16) {
+        const dx = Math.sin(y * 0.16 + x) * 2.5;
+        if (y === 0) ctx.moveTo(x + dx, y);
+        else ctx.lineTo(x + dx, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    // Pebbled genuine calfskin leather grain
+    for (let i = 0; i < 520; i++) {
+      const lx = (i * 73) % 256;
+      const ly = (i * 131 + 17) % 256;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 2.2 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Handcrafted tournament forearm & butt inlay texture with sharp splice points,
+ * decorative trim rings, filigree diamonds, or glowing elemental runes.
+ */
+export function createCueInlayTexture(
+  primaryHex: string,
+  secondaryHex: string,
+  accentHex: string,
+  motif: 'classic' | 'cyber' | 'flame' | 'frost' | 'solar' | 'storm' | 'celestial' | 'eclipse'
+): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture | null } {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  const [emCanvas, emCtx] = makeCanvas(512, 512);
+  emCtx.fillStyle = '#000000';
+  emCtx.fillRect(0, 0, 512, 512);
+
+  // Rich lacquered base gradient
+  const grad = ctx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, primaryHex);
+  grad.addColorStop(0.5, secondaryHex);
+  grad.addColorStop(1, primaryHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle depth sheen lines along the circumference
+  for (let y = 0; y < 512; y += 6) {
+    ctx.fillStyle = y % 12 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, y, 512, 2);
+  }
+
+  // Twin precision metallic band trim rings near top and bottom of cylinder UV (v = 0.06 & v = 0.94)
+  for (const ry of [24, 42, 470, 488]) {
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, ry, 512, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(0, ry, 512, 1.5);
+  }
+
+  let hasEmissive = false;
+
+  // 4-point or 6-point classic tournament veneer spear points around circumference (u = 0..512)
+  const points = motif === 'celestial' || motif === 'solar' || motif === 'eclipse' ? 6 : 4;
+  const span = 512 / points;
+
+  for (let i = 0; i < points; i++) {
+    const cx = (i + 0.5) * span;
+
+    // Outer dark veneer miter border
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.moveTo(cx, 68);
+    ctx.lineTo(cx + span * 0.34, 446);
+    ctx.lineTo(cx - span * 0.34, 446);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright inlay spear
+    ctx.fillStyle = accentHex;
+    ctx.globalAlpha = 0.88;
+    ctx.beginPath();
+    ctx.moveTo(cx, 88);
+    ctx.lineTo(cx + span * 0.24, 442);
+    ctx.lineTo(cx - span * 0.24, 442);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Center dark core spear with diamond / rune emblem inside
+    ctx.fillStyle = primaryHex;
+    ctx.beginPath();
+    ctx.moveTo(cx, 128);
+    ctx.lineTo(cx + span * 0.14, 438);
+    ctx.lineTo(cx - span * 0.14, 438);
+    ctx.closePath();
+    ctx.fill();
+
+    // Central diamond jewel / glyph inlay
+    ctx.fillStyle = '#FFF7E8';
+    ctx.beginPath();
+    ctx.moveTo(cx, 224);
+    ctx.lineTo(cx + 12, 260);
+    ctx.lineTo(cx, 296);
+    ctx.lineTo(cx - 12, 260);
+    ctx.closePath();
+    ctx.fill();
+
+    if (
+      motif === 'flame' ||
+      motif === 'solar' ||
+      motif === 'storm' ||
+      motif === 'celestial' ||
+      motif === 'eclipse' ||
+      motif === 'cyber'
+    ) {
+      hasEmissive = true;
+      emCtx.strokeStyle = accentHex;
+      emCtx.lineWidth = motif === 'storm' ? 4 : 3;
+      emCtx.beginPath();
+      emCtx.moveTo(cx, 88);
+      emCtx.lineTo(cx + span * 0.22, 438);
+      emCtx.moveTo(cx, 88);
+      emCtx.lineTo(cx - span * 0.22, 438);
+      emCtx.stroke();
+
+      emCtx.fillStyle = accentHex;
+      emCtx.beginPath();
+      emCtx.moveTo(cx, 228);
+      emCtx.lineTo(cx + 9, 260);
+      emCtx.lineTo(cx, 292);
+      emCtx.lineTo(cx - 9, 260);
+      emCtx.closePath();
+      emCtx.fill();
+    }
+  }
+
+  if (motif === 'storm' || motif === 'eclipse') {
+    // Crackling conduits / event-horizon veins around circumference
+    hasEmissive = true;
+    emCtx.strokeStyle = accentHex;
+    emCtx.lineWidth = 2.5;
+    for (let k = 0; k < 3; k++) {
+      const yBase = 150 + k * 110;
+      emCtx.beginPath();
+      emCtx.moveTo(0, yBase);
+      for (let x = 32; x <= 512; x += 32) {
+        emCtx.lineTo(x, yBase + Math.sin(x * 0.08 + k * 2.1) * 14);
+      }
+      emCtx.stroke();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  let emissiveMap: THREE.CanvasTexture | null = null;
+  if (hasEmissive) {
+    emissiveMap = new THREE.CanvasTexture(emCanvas);
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
+    emissiveMap.wrapS = THREE.RepeatWrapping;
+    emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
+    emissiveMap.needsUpdate = true;
+  }
+
+  return { map, emissiveMap };
+}
+
+let cachedVfxNoise: THREE.DataTexture | null = null;
+
+/**
+ * Tiling 128×128 RGBA fbm noise texture adapted from game-vfx runtime (shared singleton, zero leaks).
+ * Used by flowing aura sheaths, energy ribbons, and rune circle shaders.
+ */
+export function getSharedVfxNoiseTexture(): THREE.DataTexture {
+  if (cachedVfxNoise) return cachedVfxNoise;
+  const N = 128;
+  const data = new Uint8Array(N * N * 4);
+  let seed = 0x51a7c3d9;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let ch = 0; ch < 4; ch++) {
+    const acc = new Float32Array(N * N);
+    let amp = 1;
+    let total = 0;
+    for (let o = 0; o < 5; o++) {
+      const cells = 4 << o;
+      const lat = new Float32Array(cells * cells);
+      for (let k = 0; k < lat.length; k++) lat[k] = rand();
+      const step = N / cells;
+      for (let y = 0; y < N; y++) {
+        const fy = y / step;
+        const y0 = Math.floor(fy);
+        const ty = fy - y0;
+        const sy = ty * ty * (3 - 2 * ty);
+        const row0 = (y0 % cells) * cells;
+        const row1 = ((y0 + 1) % cells) * cells;
+        for (let x = 0; x < N; x++) {
+          const fx = x / step;
+          const x0 = Math.floor(fx);
+          const tx = fx - x0;
+          const sx = tx * tx * (3 - 2 * tx);
+          const c0 = x0 % cells;
+          const c1 = (x0 + 1) % cells;
+          const v0 = lat[row0 + c0] * (1 - sx) + lat[row0 + c1] * sx;
+          const v1 = lat[row1 + c0] * (1 - sx) + lat[row1 + c1] * sx;
+          acc[y * N + x] += (v0 * (1 - sy) + v1 * sy) * amp;
+        }
+      }
+      total += amp;
+      amp *= 0.5;
+    }
+    for (let i = 0; i < N * N; i++) {
+      const v = Math.min(1, Math.max(0, (acc[i] / total - 0.5) * 1.65 + 0.5));
+      data[i * 4 + ch] = Math.round(v * 255);
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.userData.shared = true;
+  tex.needsUpdate = true;
+  cachedVfxNoise = tex;
+  return tex;
+}
+
 /** Soft radial shadow disc placed directly under each pool ball on the felt */
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(128, 128);
@@ -306,7 +732,10 @@ export function disposeObject3D(root: THREE.Object3D): void {
         for (const key of Object.keys(std)) {
           const val = std[key];
           if (val && typeof val === 'object' && 'isTexture' in val) {
-            (val as THREE.Texture).dispose();
+            const tex = val as THREE.Texture;
+            if (!tex.userData?.shared) {
+              tex.dispose();
+            }
           }
         }
         mat.dispose();

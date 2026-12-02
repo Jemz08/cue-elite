@@ -167,7 +167,29 @@ export type CameraMode =
   | 'SHOWROOM_CUE'
   | 'SHOWROOM_TABLE';
 
-export type CueRarity = 'Standard' | 'Pro' | 'Master' | 'Elite' | 'Mythic';
+export type CueRarity =
+  | 'Standard'
+  | 'Pro'
+  | 'Master'
+  | 'Elite'
+  | 'Extraordinary'
+  | 'Legend'
+  | 'Mythic'
+  | 'Secret';
+
+export type CueEffectStyle =
+  | 'flame'
+  | 'frost'
+  | 'void'
+  | 'gold'
+  | 'cyber'
+  | 'phoenix'
+  | 'spectral'
+  | 'diamond'
+  | 'solar'
+  | 'storm'
+  | 'celestial'
+  | 'eclipse';
 
 export interface CueStats {
   power: number; // 1..10
@@ -182,6 +204,7 @@ export interface CueDefinition {
   subtitle: string;
   rarity: CueRarity;
   description: string;
+  vfxSummary: string;
   baseStats: CueStats;
   maxStats: CueStats;
   unlockCost: number;
@@ -190,7 +213,8 @@ export interface CueDefinition {
   accentColor: string;
   primaryColor: string;
   secondaryColor: string;
-  effectStyle: 'flame' | 'frost' | 'void' | 'gold' | 'cyber' | 'phoenix' | 'spectral' | 'diamond';
+  effectStyle: CueEffectStyle;
+  isSecret?: boolean;
 }
 
 export type TableId =
