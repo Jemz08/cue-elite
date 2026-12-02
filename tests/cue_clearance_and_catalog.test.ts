@@ -172,10 +172,10 @@ test('getMenuCuePose rests cleanly above felt, cushions, and rails with zero pen
   }
 });
 
-test('all 16 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
+test('all 17 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
   installCanvasStub();
 
-  assert.equal(CUES_CATALOG.length, 16, 'Expected 16 total cues in CUES_CATALOG');
+  assert.equal(CUES_CATALOG.length, 17, 'Expected 17 total cues in CUES_CATALOG');
   const rarities = new Set(CUES_CATALOG.map((c) => c.rarity));
   assert.ok(rarities.has('Extraordinary'), 'Missing Extraordinary rarity tier');
   assert.ok(rarities.has('Legend'), 'Missing Legend rarity tier');
@@ -193,11 +193,104 @@ test('all 16 cues (including Extraordinary, Legend, Mythic, and Secret tiers) bu
     updateCueVisuals(mesh, 0.016, 1.5, 0.0, 'balanced');
     updateCueVisuals(mesh, 0.016, 2.5, 1.0, 'high');
     updateCueVisuals(mesh, 0.016, 3.5, 0.5, 'performance');
+    updateCueVisuals(mesh, 0.016, 4.5, 0.8, 'ultra');
 
     const maxMult = getCueGameplayMultipliers(getCueStatsAtLevel(cue, 5));
     assert.ok(
       maxMult.powerScale / starterMult.powerScale < 1.15,
       `Cue ${cue.id} power multiplier exceeds fair competitive ceiling`
     );
+  }
+});
+
+test('GLITCH MONARCH cue builds solid opaque core, separate transparent MeshPhysicalMaterial layers with controlled transmission, emissive chromatic shaders, animated glitch fragments, and dual Crown emblems', () => {
+  installCanvasStub();
+
+  const cue = buildCueStick3D('glitch_monarch');
+  const solidCoreMeshes: THREE.Mesh[] = [];
+  const transparentCrystalMats = new Set<THREE.MeshPhysicalMaterial>();
+  const shaderMats: THREE.ShaderMaterial[] = [];
+  let crownFront: THREE.Object3D | null = null;
+  let crownBack: THREE.Object3D | null = null;
+
+  cue.traverse((obj) => {
+    if (obj.name === 'GlitchCrownEmblemFront') crownFront = obj;
+    if (obj.name === 'GlitchCrownEmblemBack') crownBack = obj;
+    if (obj instanceof THREE.Mesh) {
+      if (obj.userData.glitchLayer === 'solidCore') {
+        solidCoreMeshes.push(obj);
+      }
+      const mat = obj.material;
+      if (
+        mat instanceof THREE.MeshPhysicalMaterial &&
+        mat.transparent &&
+        mat.transmission > 0
+      ) {
+        transparentCrystalMats.add(mat);
+      }
+      if (mat instanceof THREE.ShaderMaterial) {
+        shaderMats.push(mat);
+      }
+    }
+  });
+
+  // 1. Main inner shaft must stay solid & opaque for unambiguous gameplay visibility
+  assert.ok(solidCoreMeshes.length >= 4, 'Expected solid opaque inner core segments across full cue');
+  for (const m of solidCoreMeshes) {
+    const mat = m.material as THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial;
+    assert.equal(mat.transparent, false, `${m.name} solid core must be non-transparent`);
+    assert.equal(mat.depthWrite, true, `${m.name} solid core must write depth`);
+  }
+
+  // 2. Separate transparent MeshPhysicalMaterial layers with controlled transmission
+  assert.ok(
+    transparentCrystalMats.size >= 2,
+    `Expected >= 2 separate transparent MeshPhysicalMaterial layers, got ${transparentCrystalMats.size}`
+  );
+  for (const mat of transparentCrystalMats) {
+    assert.equal(mat.transparent, true, 'Crystal shell layer must be transparent');
+    assert.equal(mat.depthWrite, false, 'Transparent crystal shell must disable depthWrite');
+    assert.ok(
+      mat.transmission >= 0.25 && mat.transmission <= 0.72,
+      `Transmission must be controlled (0.25..0.72), got ${mat.transmission}`
+    );
+    assert.ok(mat.ior >= 1.4 && mat.ior <= 1.65, `Expected crystal IOR 1.4..1.65, got ${mat.ior}`);
+  }
+
+  // 3. Emissive chromatic distortion & holographic ribbon/halo GLSL shaders
+  assert.ok(shaderMats.length >= 4, `Expected >= 4 custom emissive GLSL shader layers, got ${shaderMats.length}`);
+  const hasChromaUniform = shaderMats.some((m) => Boolean(m.uniforms.uChromaStrength));
+  assert.ok(hasChromaUniform, 'Expected custom chromatic distortion shader with uChromaStrength uniform');
+
+  // 4. Dual holographic Crown emblems on front & back of butt
+  assert.ok(crownFront !== null, 'Missing front Crown emblem on faceted butt');
+  assert.ok(crownBack !== null, 'Missing back Crown emblem on faceted butt');
+
+  // 5. Animated floating glitch fragments (instanced single draw call)
+  const anim = cue.userData.cueAnim;
+  assert.ok(anim.glitchShards && anim.glitchShards.count >= 24, 'Expected >= 24 animated glitch fragments');
+  const before = new Float32Array(anim.glitchShards.mesh.instanceMatrix.array);
+  updateCueVisuals(cue, 0.016, 1.25, 0.0, 'high');
+  const mid = new Float32Array(anim.glitchShards.mesh.instanceMatrix.array);
+  updateCueVisuals(cue, 0.016, 2.75, 0.95, 'ultra');
+  const after = new Float32Array(anim.glitchShards.mesh.instanceMatrix.array);
+
+  let moved = false;
+  for (let i = 0; i < before.length; i++) {
+    if (Math.abs(before[i] - mid[i]) > 1e-5 || Math.abs(mid[i] - after[i]) > 1e-5) {
+      moved = true;
+      break;
+    }
+  }
+  assert.ok(moved, 'Animated glitch fragments must update instance transforms over time & charge');
+
+  // 6. Controlled transmission drops cleanly to 0 on performance mode and restores on high/ultra
+  updateCueVisuals(cue, 0.016, 3.0, 0.2, 'performance');
+  for (const mat of transparentCrystalMats) {
+    assert.equal(mat.transmission, 0, 'Performance preset should disable heavy transmission pass');
+  }
+  updateCueVisuals(cue, 0.016, 3.2, 0.2, 'high');
+  for (const mat of transparentCrystalMats) {
+    assert.ok(mat.transmission > 0.25, 'High preset should restore controlled transmission');
   }
 });

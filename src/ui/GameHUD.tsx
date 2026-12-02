@@ -189,14 +189,103 @@ const CrossedCuesIcon: React.FC = () => (
  * smoothly tapered cylindrical wood shaft, decorative collar ring, and equipped cue butt).
  */
 const FullCueStickSVG: React.FC<{
+  cueId: string;
   accentColor: string;
   primaryColor: string;
-}> = React.memo(({ accentColor, primaryColor }) => {
+}> = React.memo(({ cueId, accentColor, primaryColor }) => {
   const uid = useId().replace(/:/g, '');
   const shaftId = `cue-shaft-${uid}`;
   const tipId = `cue-tip-${uid}`;
   const bandId = `cue-band-${uid}`;
   const buttShadeId = `cue-butt-shade-${uid}`;
+  const isGlitch = cueId === 'glitch_monarch';
+
+  if (isGlitch) {
+    return (
+      <svg
+        viewBox="0 0 26 260"
+        preserveAspectRatio="none"
+        className="arena-full-cue-svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={shaftId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#070514" />
+            <stop offset="22%" stopColor="#1d1848" />
+            <stop offset="46%" stopColor="#38bdf8" stopOpacity="0.88" />
+            <stop offset="68%" stopColor="#261447" />
+            <stop offset="86%" stopColor="#d946ef" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="#070514" />
+          </linearGradient>
+          <linearGradient id={tipId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0891b2" />
+            <stop offset="45%" stopColor="#a5f3fc" />
+            <stop offset="100%" stopColor="#00e5ff" />
+          </linearGradient>
+          <linearGradient id={buttShadeId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#00e5ff" />
+            <stop offset="50%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#ec4899" />
+          </linearGradient>
+        </defs>
+
+        {/* Glowing electric-cyan tip + frosted pearl ferrule */}
+        <path
+          d="M 8.6 9.5 L 8.6 5.0 Q 8.6 2.0 13 2.0 Q 17.4 2.0 17.4 5.0 L 17.4 9.5 Z"
+          fill={`url(#${tipId})`}
+        />
+        <polygon points="8.5,9.5 17.5,9.5 17.7,16.5 8.3,16.5" fill="#e0fbff" />
+        <line x1="8.2" y1="18.5" x2="17.8" y2="18.5" stroke="#00e5ff" strokeWidth="1.2" />
+        <line x1="8.1" y1="21.0" x2="17.9" y2="21.0" stroke="#e0fbff" strokeWidth="0.9" />
+
+        {/* Solid obsidian-indigo crystal core shaft + refractive glass edge highlights */}
+        <polygon points="8.2,21.5 17.8,21.5 21.6,257 4.4,257" fill={`url(#${shaftId})`} />
+
+        {/* Spiraling cyan-magenta holographic ribbon */}
+        <path
+          d="M 8.2 38 Q 18.8 54 7.8 78 Q 19.2 98 7.0 124 Q 20.0 148 6.4 176 Q 21.0 202 5.4 232"
+          fill="none"
+          stroke={`url(#${buttShadeId})`}
+          strokeWidth="1.7"
+          opacity="0.92"
+        />
+
+        {/* Tilted holographic halo ring */}
+        <ellipse
+          cx="13"
+          cy="148"
+          rx="11.2"
+          ry="3.6"
+          transform="rotate(-16 13 148)"
+          fill="none"
+          stroke="#00f2ff"
+          strokeWidth="1.6"
+          opacity="0.92"
+        />
+
+        {/* Crisp digital glitch pixel shards */}
+        <rect x="2.2" y="56" width="4.4" height="2.2" fill="#00f5ff" opacity="0.95" />
+        <rect x="19.0" y="92" width="4.6" height="2.0" fill="#ec4899" opacity="0.95" />
+        <rect x="1.8" y="138" width="4.8" height="2.4" fill="#38bdf8" opacity="0.92" />
+        <rect x="19.6" y="162" width="4.2" height="2.2" fill="#d946ef" opacity="0.92" />
+        <rect x="2.4" y="218" width="4.2" height="2.0" fill="#00f5ff" opacity="0.92" />
+
+        {/* Luminous 3-point Crown emblem on faceted butt */}
+        <path
+          d="M 8.2 238 L 7.0 229 L 10.6 233 L 13 226.5 L 15.4 233 L 19.0 229 L 17.8 238 Z"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="1.35"
+          strokeLinejoin="round"
+        />
+        <line x1="8.4" y1="241" x2="17.6" y2="241" stroke="#f0abfc" strokeWidth="1.4" />
+
+        {/* Translucent outer crystal edge specular highlights */}
+        <line x1="9.6" y1="16" x2="7.2" y2="255" stroke="rgba(165,243,252,0.48)" strokeWidth="1.0" />
+        <line x1="16.4" y1="16" x2="18.8" y2="255" stroke="rgba(232,121,249,0.42)" strokeWidth="0.9" />
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -822,6 +911,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 style={{ transform: `translate3d(0, ${handlePx}px, 0)` }}
               >
                 <FullCueStickSVG
+                  cueId={activeCueDef.id}
                   accentColor={activeCueDef.accentColor}
                   primaryColor={activeCueDef.primaryColor}
                 />

@@ -366,7 +366,8 @@ export class AudioEngine {
       cueEffect === 'venom' ||
       cueEffect === 'sakura' ||
       cueEffect === 'abyss' ||
-      cueEffect === 'nova';
+      cueEffect === 'nova' ||
+      cueEffect === 'glitch';
 
     const basePitch =
       cueEffect === 'eclipse'
@@ -379,15 +380,17 @@ export class AudioEngine {
               ? 124
               : cueEffect === 'celestial'
                 ? 146.8
-                : cueEffect === 'sakura'
-                  ? 164.8
-                  : cueEffect === 'nova'
-                    ? 174.6
-                    : cueEffect === 'solar'
-                      ? 130.8
-                      : cueEffect === 'frost'
-                        ? 196
-                        : 98;
+                : cueEffect === 'glitch'
+                  ? 155.56
+                  : cueEffect === 'sakura'
+                    ? 164.8
+                    : cueEffect === 'nova'
+                      ? 174.6
+                      : cueEffect === 'solar'
+                        ? 130.8
+                        : cueEffect === 'frost'
+                          ? 196
+                          : 98;
 
     const targetGain = (highTier ? 0.065 : 0.024) * Math.pow(p, 1.35);
     this.chargeOsc.frequency.setTargetAtTime(basePitch * (1 + p * 0.72), now, 0.05);
@@ -556,6 +559,24 @@ export class AudioEngine {
       this.tone(now, 138, 36, 'sine', 0.42 * level, 0.5, worldX);
       [523.25, 783.99, 987.77, 1318.51, 1567.98, 2093.0].forEach((freq, idx) => {
         this.tone(now + 0.015 + idx * 0.02, freq, freq * 1.006, 'sine', 0.078 * level, 0.65, worldX);
+      });
+    } else if (cueEffect === 'glitch') {
+      // SECRET (Glitch Monarch): Refractive crystal ping + crisp micro-stuttered chromatic digital chord!
+      this.filteredWhoosh(now, 1800, 7400, 0.2 * level, 0.24, 3.6, worldX);
+      this.tone(now, 130.81, 44, 'sine', 0.34 * level, 0.32, worldX);
+      // Fast micro-quantized glitch harmonic ticks (C6 -> G6 -> Eb7 -> Bb6 -> C7)
+      [1046.5, 1567.98, 2489.02, 1864.66, 2093.0].forEach((freq, idx) => {
+        const t = now + 0.008 + idx * 0.017;
+        this.tone(
+          t,
+          freq,
+          freq * (idx % 2 === 0 ? 1.012 : 0.988),
+          idx % 2 === 0 ? 'sine' : 'triangle',
+          0.078 * level,
+          0.14 + idx * 0.06,
+          worldX,
+          4600
+        );
       });
     }
   }

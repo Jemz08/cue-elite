@@ -3,9 +3,15 @@ import { getCueDef } from '../catalog/CuesCatalog';
 import type { CueDefinition, QualityPreset } from '../core/types';
 import { createRuneRingMaterial } from './FlipbookVfx';
 import {
+  createGlitchChromaticSheathMaterial,
+  createGlitchRibbonMaterial,
+} from './GlitchCueShaders';
+import {
+  createCrownEmblemTexture,
   createCueInlayTexture,
   createCueShaftTexture,
   createCueWrapTexture,
+  createGlitchCoreTexture,
   getSharedVfxNoiseTexture,
 } from './ProceduralTextures';
 
@@ -110,6 +116,19 @@ export interface CueRuntimeAnimState {
     baseEmissive: number;
     boostEmissive: number;
   }>;
+  transmissionMats?: Array<{
+    mat: THREE.MeshPhysicalMaterial;
+    baseTransmission: number;
+    baseOpacity: number;
+  }>;
+  glitchShards?: {
+    mesh: THREE.InstancedMesh;
+    count: number;
+    /** Stride 8 floats per shard: baseX, baseAngle, baseRadius, sx, sy, sz, phase, glitchRate */
+    seeds: Float32Array;
+    dummy: THREE.Object3D;
+    mat: THREE.MeshBasicMaterial;
+  };
 }
 
 function getShaftStyle(def: CueDefinition) {
@@ -214,6 +233,542 @@ function getInlayMotif(
 }
 
 /**
+ * Deterministic hash helper for zero-allocation stepped glitch fragment snaps.
+ */
+function glitchHash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+/**
+ * Builds the bespoke multi-layer GLITCH MONARCH crystal-prism cue:
+ * 1. Solid opaque obsidian-indigo inner core shaft (always visible & legible over any felt)
+ * 2. Two separate transparent MeshPhysicalMaterial crystal outer shells with controlled transmission
+ * 3. Custom GLSL emissive chromatic distortion & quantized glitch scanline prism sheath
+ * 4. Helical glowing cyan-magenta holographic ribbon + twin tilted orbiting prism halo rings
+ * 5. 34 instanced floating digital glitch fragments (1 draw call, stepped glitch animation)
+ * 6. Faceted octagonal crystal butt housing with dual glowing 3-point Crown emblems & reactor cap
+ */
+function buildGlitchMonarchCue(
+  root: THREE.Group,
+  anim: CueRuntimeAnimState
+): THREE.Group {
+  const totalLength = 1.46;
+
+  const addSeg = (
+    startDist: number,
+    endDist: number,
+    rTip: number,
+    rButt: number,
+    mat: THREE.Material,
+    radialSegs = 20,
+    opts?: {
+      castShadow?: boolean;
+      renderOrder?: number;
+      openEnded?: boolean;
+      name?: string;
+      layerTag?: string;
+    }
+  ): THREE.Mesh => {
+    const len = endDist - startDist;
+    const geo = new THREE.CylinderGeometry(
+      rTip,
+      rButt,
+      len,
+      radialSegs,
+      1,
+      Boolean(opts?.openEnded)
+    );
+    geo.rotateZ(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.x = -(startDist + len * 0.5);
+    mesh.castShadow = opts?.castShadow ?? false;
+    if (opts?.renderOrder !== undefined) mesh.renderOrder = opts.renderOrder;
+    if (opts?.name) mesh.name = opts.name;
+    if (opts?.layerTag) mesh.userData.glitchLayer = opts.layerTag;
+    root.add(mesh);
+    return mesh;
+  };
+
+  const addRing = (
+    xDist: number,
+    radius: number,
+    tube: number,
+    mat: THREE.Material,
+    segs = 24,
+    renderOrder = 2
+  ): THREE.Mesh => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, segs), mat);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = -xDist;
+    ring.renderOrder = renderOrder;
+    root.add(ring);
+    return ring;
+  };
+
+  // =========================================================================
+  // LAYER 1: SOLID INNER CORE SHAFT (Opaque, High-Contrast — Always Visible!)
+  // =========================================================================
+  const coreTex = createGlitchCoreTexture();
+  const solidCoreMat = new THREE.MeshPhysicalMaterial({
+    map: coreTex.map,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: coreTex.emissiveMap,
+    emissiveIntensity: 0.84,
+    roughness: 0.24,
+    metalness: 0.44,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.1,
+    transparent: false,
+    opacity: 1.0,
+    depthWrite: true,
+  });
+  anim.chargeGlowMeshes.push({
+    mat: solidCoreMat,
+    baseEmissive: 0.84,
+    boostEmissive: 1.65,
+  });
+
+  // Deeper obsidian structural wrap waist so the silhouette keeps crisp mid-lower contrast
+  const solidGripCoreMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x090717),
+    map: coreTex.map,
+    emissive: new THREE.Color(0x7c3aed),
+    emissiveMap: coreTex.emissiveMap,
+    emissiveIntensity: 0.52,
+    roughness: 0.34,
+    metalness: 0.52,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14,
+    transparent: false,
+    opacity: 1.0,
+    depthWrite: true,
+  });
+  anim.chargeGlowMeshes.push({
+    mat: solidGripCoreMat,
+    baseEmissive: 0.52,
+    boostEmissive: 1.25,
+  });
+
+  // Luminous electric-cyan strike tip, frosted pearl ferrule & twin collar rings
+  const cyanTipMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x7cfbff),
+    emissive: new THREE.Color(0x00e5ff),
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
+    metalness: 0.08,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.08,
+  });
+  anim.chargeGlowMeshes.push({ mat: cyanTipMat, baseEmissive: 1.35, boostEmissive: 2.5 });
+
+  const frostedFerruleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xe6fbff),
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.58,
+    roughness: 0.12,
+    metalness: 0.15,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+  });
+  anim.chargeGlowMeshes.push({ mat: frostedFerruleMat, baseEmissive: 0.58, boostEmissive: 1.2 });
+
+  const obsidianCollarMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x0b0a1b),
+    roughness: 0.24,
+    metalness: 0.82,
+  });
+
+  const brightCollarRingMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xf0fdff),
+    emissive: new THREE.Color(0x22d3ee),
+    emissiveIntensity: 1.15,
+    roughness: 0.08,
+    metalness: 0.45,
+    clearcoat: 1.0,
+  });
+  anim.chargeGlowMeshes.push({ mat: brightCollarRingMat, baseEmissive: 1.15, boostEmissive: 2.2 });
+
+  // Domed cyan tip (0..0.009)
+  const tipDomeGeo = new THREE.SphereGeometry(0.0063, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  tipDomeGeo.rotateZ(-Math.PI / 2);
+  const tipDome = new THREE.Mesh(tipDomeGeo, cyanTipMat);
+  tipDome.position.x = -0.0042;
+  tipDome.name = 'GlitchTipDome';
+  root.add(tipDome);
+  addSeg(0.0038, 0.0095, 0.0062, 0.0064, cyanTipMat, 18, { castShadow: true, layerTag: 'solidCore' });
+  // Frosted pearl-cyan ferrule band (0.0095..0.021)
+  addSeg(0.0095, 0.021, 0.0064, 0.0066, frostedFerruleMat, 20, { castShadow: true, layerTag: 'solidCore' });
+  // Dark recessed neck ring + twin glowing collar bands (0.021..0.039)
+  addSeg(0.021, 0.0285, 0.00645, 0.0066, obsidianCollarMat, 20, { castShadow: true, layerTag: 'solidCore' });
+  addRing(0.0295, 0.0069, 0.00075, brightCollarRingMat, 22, 2);
+  addRing(0.0365, 0.00705, 0.0007, brightCollarRingMat, 22, 2);
+
+  // Continuous solid tapered inner core shaft -> forearm -> dark grip -> octagonal butt core
+  addSeg(0.0285, 0.722, 0.0058, 0.0095, solidCoreMat, 20, {
+    castShadow: true,
+    name: 'GlitchSolidCoreShaft',
+    layerTag: 'solidCore',
+  });
+  addSeg(0.722, 0.985, 0.0097, 0.0114, solidCoreMat, 16, {
+    castShadow: true,
+    name: 'GlitchSolidCoreForearm',
+    layerTag: 'solidCore',
+  });
+  addSeg(0.985, 1.265, 0.0115, 0.0128, solidGripCoreMat, 16, {
+    castShadow: true,
+    name: 'GlitchSolidCoreGrip',
+    layerTag: 'solidCore',
+  });
+  addSeg(1.265, 1.426, 0.0132, 0.0141, solidCoreMat, 8, {
+    castShadow: true,
+    name: 'GlitchSolidCoreButt',
+    layerTag: 'solidCore',
+  });
+
+  // =========================================================================
+  // LAYER 2: SEPARATE TRANSPARENT MeshPhysicalMaterial CRYSTAL SHELLS
+  //          (Controlled transmission + iridescence over solid core)
+  // =========================================================================
+  const crystalOuterShellMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xdcf6ff),
+    transparent: true,
+    opacity: 0.56,
+    transmission: 0.52,
+    ior: 1.48,
+    thickness: 0.016,
+    attenuationColor: new THREE.Color(0x5b21b6),
+    attenuationDistance: 0.078,
+    roughness: 0.055,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    iridescence: 0.9,
+    iridescenceIOR: 1.38,
+    iridescenceThicknessMinimum: 180,
+    iridescenceThicknessMaximum: 480,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+
+  const crystalPrismAccentMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xf0d5ff),
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.14,
+    transparent: true,
+    opacity: 0.36,
+    transmission: 0.36,
+    ior: 1.54,
+    thickness: 0.011,
+    attenuationColor: new THREE.Color(0x06b6d4),
+    attenuationDistance: 0.06,
+    roughness: 0.08,
+    metalness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    iridescence: 1.0,
+    iridescenceIOR: 1.46,
+    iridescenceThicknessMinimum: 240,
+    iridescenceThicknessMaximum: 560,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+
+  anim.transmissionMats = [
+    { mat: crystalOuterShellMat, baseTransmission: 0.52, baseOpacity: 0.56 },
+    { mat: crystalPrismAccentMat, baseTransmission: 0.36, baseOpacity: 0.36 },
+  ];
+  anim.chargeGlowMeshes.push({
+    mat: crystalPrismAccentMat,
+    baseEmissive: 0.14,
+    boostEmissive: 0.42,
+  });
+
+  // Outer transparent crystal sleeve wrapping upper shaft, mid-forearm, and faceted octagonal butt
+  addSeg(0.028, 0.722, 0.0072, 0.0111, crystalOuterShellMat, 16, {
+    renderOrder: 2,
+    name: 'GlitchCrystalShellShaft',
+    layerTag: 'crystalOuterShell',
+  });
+  addSeg(0.722, 0.985, 0.0114, 0.0133, crystalOuterShellMat, 12, {
+    renderOrder: 2,
+    name: 'GlitchCrystalShellForearm',
+    layerTag: 'crystalOuterShell',
+  });
+  addSeg(1.265, 1.430, 0.0155, 0.0165, crystalOuterShellMat, 8, {
+    renderOrder: 2,
+    name: 'GlitchCrystalShellButt',
+    layerTag: 'crystalOuterShell',
+  });
+
+  // Second separate translucent prism layer: tip collar shroud, faceted grip casing & joint bevels
+  addSeg(0.022, 0.056, 0.0076, 0.0079, crystalPrismAccentMat, 12, {
+    renderOrder: 3,
+    name: 'GlitchPrismCollarShroud',
+    layerTag: 'crystalPrismAccent',
+  });
+  addSeg(0.985, 1.265, 0.0135, 0.0150, crystalPrismAccentMat, 10, {
+    renderOrder: 3,
+    name: 'GlitchPrismGripSleeve',
+    layerTag: 'crystalPrismAccent',
+  });
+  addSeg(0.714, 0.734, 0.0124, 0.0128, crystalPrismAccentMat, 8, {
+    renderOrder: 3,
+    layerTag: 'crystalPrismAccent',
+  });
+  addSeg(1.258, 1.274, 0.0158, 0.0163, crystalPrismAccentMat, 8, {
+    renderOrder: 3,
+    layerTag: 'crystalPrismAccent',
+  });
+
+  // =========================================================================
+  // LAYER 3: EMISSIVE CHROMATIC DISTORTION & GLITCH SCANLINE GLSL SHEATH
+  // =========================================================================
+  const chromaticSheathMat = createGlitchChromaticSheathMaterial({
+    intensity: 0.62,
+    chromaStrength: 1.0,
+  });
+  addSeg(0.036, 1.428, 0.0078, 0.0174, chromaticSheathMat, 20, {
+    openEnded: true,
+    renderOrder: 4,
+    name: 'GlitchChromaticSheath',
+    layerTag: 'chromaticShader',
+  });
+  anim.auraMats.push(chromaticSheathMat);
+
+  // =========================================================================
+  // LAYER 4: SPIRAL HOLOGRAPHIC RIBBON + TWIN TILTED ORBITING HALO RINGS
+  // =========================================================================
+  const spiralPts: THREE.Vector3[] = [];
+  const spiralTurns = 3.65;
+  const spiralSteps = 76;
+  for (let i = 0; i <= spiralSteps; i++) {
+    const t = i / spiralSteps; // 0 near tip -> 1 near butt
+    const dist = 0.11 + t * 1.27;
+    const angle = t * spiralTurns * Math.PI * 2;
+    const radius = 0.0082 + t * 0.0094;
+    spiralPts.push(new THREE.Vector3(-dist, Math.sin(angle) * radius, Math.cos(angle) * radius));
+  }
+  const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+  const spiralRibbonMat = createGlitchRibbonMaterial({ intensity: 0.9, isHalo: false });
+  const spiralRibbon = new THREE.Mesh(
+    new THREE.TubeGeometry(spiralCurve, 96, 0.0012, 6, false),
+    spiralRibbonMat
+  );
+  spiralRibbon.name = 'GlitchSpiralRibbon';
+  spiralRibbon.renderOrder = 5;
+  spiralRibbon.userData.isAuraVfx = true;
+  root.add(spiralRibbon);
+  anim.auraMats.push(spiralRibbonMat);
+
+  // Primary tilted orbiting faceted holographic halo ring around mid-lower joint (x = -0.82m)
+  const primaryHaloPivot = new THREE.Group();
+  primaryHaloPivot.position.x = -0.82;
+  primaryHaloPivot.rotation.set(0.0, 0.24, 0.44);
+  primaryHaloPivot.name = 'GlitchOrbitHaloPrimary';
+  root.add(primaryHaloPivot);
+
+  const primaryHaloMat = createGlitchRibbonMaterial({ intensity: 1.05, isHalo: true });
+  const haloBandGeo = new THREE.CylinderGeometry(0.0195, 0.0195, 0.0072, 28, 1, true);
+  haloBandGeo.rotateZ(-Math.PI / 2);
+  const haloBand = new THREE.Mesh(haloBandGeo, primaryHaloMat);
+  haloBand.renderOrder = 5;
+  haloBand.userData.isAuraVfx = true;
+  primaryHaloPivot.add(haloBand);
+  anim.auraMats.push(primaryHaloMat);
+
+  const haloCrystalRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.0194, 0.00095, 8, 28),
+    crystalPrismAccentMat
+  );
+  haloCrystalRim.rotation.y = Math.PI / 2;
+  haloCrystalRim.renderOrder = 4;
+  primaryHaloPivot.add(haloCrystalRim);
+  anim.orbiters.push({ obj: haloBand, axis: 'x', speed: 1.55 });
+  anim.orbiters.push({ obj: haloCrystalRim, axis: 'x', speed: -1.1 });
+
+  // Secondary upper shaft micro-halo ring (x = -0.44m)
+  const upperHaloPivot = new THREE.Group();
+  upperHaloPivot.position.x = -0.44;
+  upperHaloPivot.rotation.set(0.0, -0.22, -0.36);
+  upperHaloPivot.name = 'GlitchOrbitHaloSecondary';
+  root.add(upperHaloPivot);
+
+  const upperHaloMat = createGlitchRibbonMaterial({ intensity: 0.85, isHalo: true });
+  const upperBandGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.0044, 24, 1, true);
+  upperBandGeo.rotateZ(-Math.PI / 2);
+  const upperBand = new THREE.Mesh(upperBandGeo, upperHaloMat);
+  upperBand.renderOrder = 5;
+  upperBand.userData.isAuraVfx = true;
+  upperHaloPivot.add(upperBand);
+  anim.auraMats.push(upperHaloMat);
+  anim.orbiters.push({ obj: upperBand, axis: 'x', speed: -1.85 });
+
+  // =========================================================================
+  // LAYER 5: 34 ANIMATED FLOATING GLITCH FRAGMENTS (Single Instanced Draw Call)
+  // =========================================================================
+  const shardCount = 34;
+  const shardGeo = new THREE.BoxGeometry(1, 1, 1);
+  const shardMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
+  shardMesh.name = 'GlitchFragmentsInstanced';
+  shardMesh.frustumCulled = false;
+  shardMesh.renderOrder = 6;
+  shardMesh.userData.isAuraVfx = true;
+  shardMesh.userData.glitchLayer = 'glitchFragments';
+
+  const shardPalette = [
+    new THREE.Color(0x00f5ff), // Electric Cyan
+    new THREE.Color(0x38bdf8), // Neon Sky Blue
+    new THREE.Color(0xf038ff), // Vibrant Magenta
+    new THREE.Color(0xa855f7), // Ultraviolet
+    new THREE.Color(0x9efaff), // Ice Glitch Highlight
+  ];
+
+  // Deterministic placement clustered along shaft, tip collar, primary halo, and faceted butt
+  const seeds = new Float32Array(shardCount * 8);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < shardCount; i++) {
+    let dist: number;
+    if (i < 5) {
+      // Near luminous cyan tip & ferrule collar
+      dist = 0.045 + i * 0.024;
+    } else if (i < 13) {
+      // Clustered dynamically around primary orbiting halo ring
+      dist = 0.74 + ((i - 5) / 7) * 0.17;
+    } else if (i < 19) {
+      // Around faceted crystal Crown butt housing
+      dist = 1.27 + ((i - 13) / 5) * 0.15;
+    } else {
+      // Distributed gracefully along the shaft & wrap
+      const u = (i - 19 + 0.5) / (shardCount - 19);
+      dist = 0.16 + u * 1.08;
+    }
+
+    const baseX = -dist;
+    const baseAngle = i * 2.399963; // Golden angle spread around shaft
+    const shaftR = 0.0075 + (dist / totalLength) * 0.0096;
+    const radialOffset = 0.0032 + (i % 4) * 0.0014;
+    const baseRadius = shaftR + radialOffset;
+
+    // Rectangular pixel-slice shard dimensions (mix of slim bars & crisp glitch pixels)
+    const sx = i % 3 === 0 ? 0.018 + (i % 4) * 0.004 : 0.007 + (i % 3) * 0.0035;
+    const sy = 0.0016 + (i % 3) * 0.0011;
+    const sz = 0.0009 + (i % 2) * 0.0007;
+    const phase = i * 1.73 + 0.4;
+    const glitchRate = 6.5 + (i % 5) * 1.4;
+
+    const o = i * 8;
+    seeds[o] = baseX;
+    seeds[o + 1] = baseAngle;
+    seeds[o + 2] = baseRadius;
+    seeds[o + 3] = sx;
+    seeds[o + 4] = sy;
+    seeds[o + 5] = sz;
+    seeds[o + 6] = phase;
+    seeds[o + 7] = glitchRate;
+
+    dummy.position.set(baseX, Math.sin(baseAngle) * baseRadius, Math.cos(baseAngle) * baseRadius);
+    dummy.rotation.set(baseAngle, 0, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    shardMesh.setMatrixAt(i, dummy.matrix);
+    shardMesh.setColorAt(i, shardPalette[i % shardPalette.length]);
+  }
+  shardMesh.instanceMatrix.needsUpdate = true;
+  if (shardMesh.instanceColor) shardMesh.instanceColor.needsUpdate = true;
+  root.add(shardMesh);
+
+  anim.glitchShards = {
+    mesh: shardMesh,
+    count: shardCount,
+    seeds,
+    dummy,
+    mat: shardMat,
+  };
+
+  // =========================================================================
+  // LAYER 6: DUAL GLOWING 3-POINT CROWN EMBLEMS & RECESSED REACTOR BUMPER
+  // =========================================================================
+  const crownTex = createCrownEmblemTexture();
+  const crownMat = new THREE.MeshBasicMaterial({
+    map: crownTex,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+
+  const crownBackingMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x090717),
+    roughness: 0.2,
+    metalness: 0.6,
+  });
+
+  // Front (+Z) and Back (-Z) luminous Crown emblems nestled right beneath the octagonal crystal butt shell
+  const crownX = -1.348;
+  const crownFaceZ = 0.0144;
+
+  // Front Crown (+Z)
+  const frontBacking = new THREE.Mesh(new THREE.PlaneGeometry(0.0135, 0.021), crownBackingMat);
+  frontBacking.position.set(crownX, 0, crownFaceZ - 0.0005);
+  frontBacking.rotation.z = -Math.PI / 2;
+  root.add(frontBacking);
+
+  const crownFront = new THREE.Mesh(new THREE.PlaneGeometry(0.0155, 0.0205), crownMat);
+  crownFront.position.set(crownX, 0, crownFaceZ);
+  crownFront.rotation.z = -Math.PI / 2;
+  crownFront.renderOrder = 4;
+  crownFront.name = 'GlitchCrownEmblemFront';
+  root.add(crownFront);
+
+  // Back Crown (-Z), upright toward tip (+X) & facing outward (-Z)
+  const backBacking = new THREE.Mesh(new THREE.PlaneGeometry(0.0135, 0.021), crownBackingMat);
+  backBacking.position.set(crownX, 0, -(crownFaceZ - 0.0005));
+  backBacking.rotation.set(Math.PI, 0, -Math.PI / 2);
+  root.add(backBacking);
+
+  const crownBack = new THREE.Mesh(new THREE.PlaneGeometry(0.0155, 0.0205), crownMat);
+  crownBack.position.set(crownX, 0, -crownFaceZ);
+  crownBack.rotation.set(Math.PI, 0, -Math.PI / 2);
+  crownBack.renderOrder = 4;
+  crownBack.name = 'GlitchCrownEmblemBack';
+  root.add(crownBack);
+
+  // Recessed glowing cyan-violet circular reactor bumper at butt base (1.426..1.460)
+  addSeg(1.426, 1.441, 0.0156, 0.0148, obsidianCollarMat, 20, { castShadow: true });
+  addRing(1.441, 0.0143, 0.0011, cyanTipMat, 24, 3);
+  addSeg(1.441, totalLength, 0.0140, 0.0118, obsidianCollarMat, 20, { castShadow: true });
+
+  const reactorLensMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xc4b5fd),
+    emissive: new THREE.Color(0x8b5cf6),
+    emissiveIntensity: 1.25,
+    roughness: 0.08,
+    metalness: 0.25,
+    clearcoat: 1.0,
+  });
+  anim.chargeGlowMeshes.push({ mat: reactorLensMat, baseEmissive: 1.25, boostEmissive: 2.5 });
+
+  const reactorLens = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0086, 0.0086, 0.003, 20),
+    reactorLensMat
+  );
+  reactorLens.rotation.z = -Math.PI / 2;
+  reactorLens.position.x = -totalLength - 0.0005;
+  root.add(reactorLens);
+  addRing(totalLength - 0.001, 0.0094, 0.00085, brightCollarRingMat, 22, 3);
+
+  return root;
+}
+
+/**
  * Builds museum-grade, multi-part 3D billiard cue sticks with clearcoat lacquer textures,
  * domed layered tips, precision ring joints, bespoke sculpted silhouettes, and live VFX aura rigs.
  *
@@ -235,6 +790,10 @@ export function buildCueStick3D(cueId: string): THREE.Group {
   root.userData.cueId = def.id;
   root.userData.cueRarity = def.rarity;
   root.userData.cueEffect = def.effectStyle;
+
+  if (def.id === 'glitch_monarch') {
+    return buildGlitchMonarchCue(root, anim);
+  }
 
   const totalLength = 1.46; // Official 57.5-inch tournament cue
 
@@ -1448,5 +2007,70 @@ export function updateCueVisuals(
   for (let i = 0; i < anim.chargeGlowMeshes.length; i++) {
     const g = anim.chargeGlowMeshes[i];
     g.mat.emissiveIntensity = g.baseEmissive + (g.boostEmissive - g.baseEmissive) * charge01;
+  }
+
+  // 7. Quality-aware controlled transmission for refractive crystal shells (zero-recompile guard)
+  if (anim.transmissionMats) {
+    for (let i = 0; i < anim.transmissionMats.length; i++) {
+      const tm = anim.transmissionMats[i];
+      const targetTrans = isLow ? 0 : tm.baseTransmission;
+      const targetOpacity = isLow ? tm.baseOpacity * 0.78 : tm.baseOpacity;
+      if (Math.abs(tm.mat.transmission - targetTrans) > 0.001) {
+        tm.mat.transmission = targetTrans;
+        tm.mat.needsUpdate = true;
+      }
+      tm.mat.opacity = targetOpacity;
+    }
+  }
+
+  // 8. Animated floating digital glitch fragments (stepped glitch snaps + charge expansion)
+  if (anim.glitchShards) {
+    const gs = anim.glitchShards;
+    const activeCount = isLow ? Math.min(12, gs.count) : gs.count;
+    const dummy = gs.dummy;
+    const seeds = gs.seeds;
+    const cadenceMul = 1 + charge01 * 1.4;
+
+    for (let i = 0; i < gs.count; i++) {
+      if (i >= activeCount) {
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        gs.mesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+
+      const o = i * 8;
+      const baseX = seeds[o];
+      const baseAngle = seeds[o + 1];
+      const baseRadius = seeds[o + 2];
+      const sx = seeds[o + 3];
+      const sy = seeds[o + 4];
+      const sz = seeds[o + 5];
+      const phase = seeds[o + 6];
+      const rate = seeds[o + 7];
+
+      // Quantized stepped glitch clock so fragments snap like crisp holographic packet drops
+      const stepIdx = Math.floor(elapsedTime * rate * cadenceMul + phase);
+      const hA = glitchHash(stepIdx * 1.37 + i * 19.1);
+      const hB = glitchHash(stepIdx * 2.91 + i * 7.3);
+      const isBurst = hA > 0.72 - charge01 * 0.22;
+
+      // Calm orbital drift + crisp quantized jump during glitch bursts
+      const ang = baseAngle + elapsedTime * (0.48 + (i % 4) * 0.16) * (i % 2 === 0 ? 1 : -1) + (isBurst ? (hB - 0.5) * 0.45 : 0);
+      const xSnap = isBurst ? (hA - 0.5) * (0.022 + charge01 * 0.018) : Math.sin(elapsedTime * 1.8 + phase) * 0.004;
+      const rSnap = isBurst ? 0.0022 + hB * (0.0032 + charge01 * 0.0028) : Math.sin(elapsedTime * 2.4 + phase) * 0.0009;
+      const rad = baseRadius + rSnap + charge01 * 0.0022;
+
+      // Occasional crisp blink-out/pulse scale for authentic digital glitch rhythm (never harsh strobing)
+      const scaleMul = hB < 0.11 ? 0.0 : isBurst ? 1.15 + charge01 * 0.35 : 0.92 + 0.12 * Math.sin(elapsedTime * 4.0 + phase);
+
+      dummy.position.set(baseX + xSnap, Math.sin(ang) * rad, Math.cos(ang) * rad);
+      dummy.rotation.set(ang, 0, isBurst ? (hB - 0.5) * 0.22 : 0);
+      dummy.scale.set(sx * scaleMul, sy * scaleMul, sz * scaleMul);
+      dummy.updateMatrix();
+      gs.mesh.setMatrixAt(i, dummy.matrix);
+    }
+    gs.mesh.instanceMatrix.needsUpdate = true;
+    gs.mat.opacity = Math.min(1, 0.84 + charge01 * 0.16);
   }
 }

@@ -1149,6 +1149,191 @@ export function getLeatherPBRMaps(): PBRDetailMaps {
   return cachedLeatherPBR;
 }
 
+/**
+ * High-contrast solid obsidian-indigo inner core texture + emissive fracture map for GLITCH MONARCH.
+ * Engineered so the cue's main inner shaft stays 100% solid and unmistakable over any felt color
+ * while shining cleanly through separate transparent MeshPhysicalMaterial crystal outer shells.
+ */
+export function createGlitchCoreTexture(): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  const [emCanvas, emCtx] = makeCanvas(512, 512);
+
+  // Solid deep obsidian-indigo core base (high contrast against emerald, blue, crimson, or slate felt)
+  const bg = ctx.createLinearGradient(0, 0, 512, 512);
+  bg.addColorStop(0, '#0a081c');
+  bg.addColorStop(0.5, '#130e32');
+  bg.addColorStop(1, '#09071a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  emCtx.fillStyle = '#000000';
+  emCtx.fillRect(0, 0, 512, 512);
+
+  // Faceted internal obsidian-glass geometric planes
+  for (let i = 0; i < 18; i++) {
+    const x0 = (i * 79 + 13) % 512;
+    const y0 = (i * 113 + 29) % 512;
+    const w = 36 + (i % 4) * 28;
+    const h = 44 + (i % 5) * 34;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 27, 75, 0.55)' : 'rgba(6, 182, 212, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 + w, y0 + 18);
+    ctx.lineTo(x0 + w * 0.72, y0 + h);
+    ctx.lineTo(x0 - 14, y0 + h * 0.8);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Crisp luminous longitudinal cyan & magenta refractive energy channels
+  const channels = [
+    { x: 54, col: '#00e5ff', em: '#00e5ff', w: 5.5 },
+    { x: 138, col: '#8b5cf6', em: '#a855f7', w: 4.0 },
+    { x: 214, col: '#d946ef', em: '#ec4899', w: 5.0 },
+    { x: 306, col: '#00e5ff', em: '#00f0ff', w: 6.0 },
+    { x: 392, col: '#6366f1', em: '#818cf8', w: 4.0 },
+    { x: 458, col: '#ec4899', em: '#f43fe0', w: 5.0 },
+  ];
+
+  for (let c = 0; c < channels.length; c++) {
+    const ch = channels[c];
+    for (const [target, strokeCol, widthScale] of [
+      [ctx, ch.col, 1.0],
+      [emCtx, ch.em, 0.9],
+    ] as const) {
+      target.strokeStyle = strokeCol;
+      target.lineWidth = ch.w * widthScale;
+      target.beginPath();
+      target.moveTo(ch.x, 0);
+      for (let step = 1; step <= 8; step++) {
+        const yy = (step / 8) * 512;
+        const jag = ((step + c) % 3 === 0 ? 18 : (step + c) % 2 === 0 ? -14 : 6);
+        target.lineTo(ch.x + jag, yy);
+      }
+      target.stroke();
+    }
+  }
+
+  // Diagonal crystal fracture veins & stepped holographic glitch micro-blocks
+  for (let i = 0; i < 34; i++) {
+    const gx = (i * 97 + 19) % 484;
+    const gy = (i * 61 + 11) % 496;
+    const gw = 10 + (i % 5) * 9;
+    const gh = 3 + (i % 3) * 3;
+    const isCyan = i % 3 !== 1;
+    const hex = isCyan ? (i % 2 === 0 ? '#00f2ff' : '#38bdf8') : '#e879f9';
+
+    ctx.fillStyle = hex;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.globalAlpha = 1;
+
+    emCtx.fillStyle = hex;
+    emCtx.globalAlpha = 0.92;
+    emCtx.fillRect(gx, gy, gw, gh);
+    emCtx.globalAlpha = 1;
+  }
+
+  // Subtle horizontal structural micro-banding so shaft silhouette reads crisply at distance
+  for (let y = 0; y < 512; y += 16) {
+    ctx.fillStyle = y % 32 === 0 ? 'rgba(0, 229, 255, 0.08)' : 'rgba(0, 0, 0, 0.24)';
+    ctx.fillRect(0, y, 512, 2);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = 4;
+  emissiveMap.needsUpdate = true;
+
+  return { map, emissiveMap };
+}
+
+/**
+ * Glowing 3-point geometric Monarch Crown emblem decal for the faceted crystal butt housing
+ * (front & back faces), matching the luminous white-core + neon magenta-violet aura silhouette.
+ */
+export function createCrownEmblemTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+
+  // Soft neon magenta-violet radial halo behind the crown
+  const glow = ctx.createRadialGradient(128, 128, 14, 128, 128, 118);
+  glow.addColorStop(0, 'rgba(232, 121, 249, 0.62)');
+  glow.addColorStop(0.45, 'rgba(168, 85, 247, 0.26)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const traceCrownPath = () => {
+    ctx.beginPath();
+    // Base left -> Left outer spire -> Left valley -> Tall central royal spire -> Right valley -> Right outer spire -> Base right
+    ctx.moveTo(58, 168);
+    ctx.lineTo(38, 78);
+    ctx.lineTo(94, 118);
+    ctx.lineTo(128, 52);
+    ctx.lineTo(162, 118);
+    ctx.lineTo(218, 78);
+    ctx.lineTo(198, 168);
+    ctx.closePath();
+  };
+
+  // Outer vibrant magenta bloom outline
+  traceCrownPath();
+  ctx.strokeStyle = 'rgba(217, 70, 239, 0.92)';
+  ctx.lineWidth = 22;
+  ctx.stroke();
+
+  // Mid electric cyan-violet chromatic edge
+  traceCrownPath();
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.96)';
+  ctx.lineWidth = 12;
+  ctx.stroke();
+
+  // Dark obsidian interior cutout matching the crisp hollow crown style in reference close-up
+  traceCrownPath();
+  ctx.fillStyle = 'rgba(12, 8, 28, 0.88)';
+  ctx.fill();
+
+  // Razor-sharp glowing pure white-ice crown outline
+  traceCrownPath();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+
+  // Sharp glowing central base bar beneath the 3 peaks
+  ctx.fillStyle = 'rgba(217, 70, 239, 0.72)';
+  ctx.fillRect(54, 181, 148, 22);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(60, 186, 136, 12);
+
+  // Tiny glowing cyan diamond crest dot at the center of the crown
+  ctx.fillStyle = '#00f2ff';
+  ctx.beginPath();
+  ctx.moveTo(128, 122);
+  ctx.lineTo(138, 136);
+  ctx.lineTo(128, 150);
+  ctx.lineTo(118, 136);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;

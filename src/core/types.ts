@@ -193,7 +193,8 @@ export type CueEffectStyle =
   | 'venom'
   | 'sakura'
   | 'abyss'
-  | 'nova';
+  | 'nova'
+  | 'glitch';
 
 export interface CueStats {
   power: number; // 1..10

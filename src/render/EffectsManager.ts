@@ -242,6 +242,19 @@ const EFFECT_PALETTES: Record<string, EffectPalette> = {
     hasBolts: true,
     hasChargeCircle: true,
   },
+  glitch: {
+    hex: 0x00e5ff,
+    hdrPrimary: [0.15, 1.95, 2.55],
+    hdrHot: [2.45, 0.92, 2.85],
+    trailHead: [0.25, 2.25, 2.85],
+    trailTail: [1.95, 0.28, 2.25],
+    burstBook: 'lightning-burst',
+    groundBook: 'plasma-orb',
+    ringStyle: 1,
+    hasTrail: true,
+    hasBolts: true,
+    hasChargeCircle: true,
+  },
 };
 
 const MAX_BURST_PARTICLES = 112;
@@ -611,13 +624,21 @@ export class EffectsManager {
         }
       }
 
-      // 7. Live branching 3D lightning bolts (Stormbringer EX & Eclipse Singularity!)
+      // 7. Live branching 3D lightning bolts (Stormbringer EX, Eclipse Singularity, Nova & Glitch Monarch!)
       if (pal.hasBolts) {
         const boltCount = isShowroom ? 4 : Math.round(2 + power * 3);
         const core: [number, number, number] =
-          cueEffect === 'eclipse' ? [2.8, 1.4, 2.2] : [2.8, 3.2, 4.2];
+          cueEffect === 'eclipse'
+            ? [2.8, 1.4, 2.2]
+            : cueEffect === 'glitch'
+              ? [1.55, 2.85, 3.3]
+              : [2.8, 3.2, 4.2];
         const glow: [number, number, number] =
-          cueEffect === 'eclipse' ? [2.2, 0.25, 0.75] : [0.45, 1.45, 3.2];
+          cueEffect === 'eclipse'
+            ? [2.2, 0.25, 0.75]
+            : cueEffect === 'glitch'
+              ? [2.35, 0.38, 2.55]
+              : [0.45, 1.45, 3.2];
         for (let b = 0; b < boltCount; b++) {
           const a = (b / boltCount) * Math.PI * 2 + Math.random() * 0.7;
           const dist = (isShowroom ? 0.34 : 0.14 + power * 0.2) * (0.75 + Math.random() * 0.45);

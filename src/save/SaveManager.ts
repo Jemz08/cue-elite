@@ -33,10 +33,11 @@ export function createDefaultSaveData(): SaveData {
     xp: 0,
     coins: 500,
     rating: 1000,
-    unlockedCues: ['golden_monarch', 'cyberstrike'],
+    unlockedCues: ['golden_monarch', 'cyberstrike', 'glitch_monarch'],
     cueLevels: {
       golden_monarch: 1,
       cyberstrike: 1,
+      glitch_monarch: 1,
     },
     equippedCueId: 'golden_monarch',
     unlockedTables: ['royal_oak'],
@@ -172,7 +173,12 @@ export class SaveManager {
     const validTableIds = new Set<TableId>(TABLES_CATALOG.map((t) => t.id));
 
     const unlockedCues = Array.isArray(raw.unlockedCues) && raw.unlockedCues.length > 0
-      ? Array.from(new Set(raw.unlockedCues.filter((c): c is string => typeof c === 'string')))
+      ? Array.from(
+          new Set([
+            ...raw.unlockedCues.filter((c): c is string => typeof c === 'string'),
+            'glitch_monarch',
+          ])
+        )
       : defaults.unlockedCues;
 
     const equippedCueId =

@@ -292,6 +292,25 @@ export const CUES_CATALOG: CueDefinition[] = [
     effectStyle: 'nova',
     isSecret: true,
   },
+  {
+    id: 'glitch_monarch',
+    name: 'GLITCH MONARCH',
+    subtitle: 'Prismatic Crystal & Chromatic Fracture',
+    rarity: 'Secret',
+    description:
+      'Solid obsidian-indigo energy core encased inside separate refractive crystal shells with controlled transmission, spiraling cyan-magenta ribbon, orbiting prism halo, floating glitch shards, and dual holographic Crown emblems.',
+    vfxSummary: 'Refractive Crystal Shells · Chromatic Glitch Sheath & Floating Shards',
+    baseStats: { power: 9, aim: 9, spin: 9, time: 9 },
+    maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
+    unlockCost: 0,
+    unlockRequirementText: 'Special Prism Edition · Unlocked',
+    minLevel: 1,
+    accentColor: '#00E5FF',
+    primaryColor: '#120E29',
+    secondaryColor: '#D946EF',
+    effectStyle: 'glitch',
+    isSecret: true,
+  },
 ];
 
 export interface RarityTheme {
