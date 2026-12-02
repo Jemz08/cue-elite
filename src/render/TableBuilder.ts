@@ -8,7 +8,9 @@ import {
 } from '../catalog/TablesCatalog';
 import {
   CORNER_POCKET_GAP,
+  CORNER_POCKET_HOLE_RADIUS,
   CUSHION_HEIGHT,
+  SIDE_POCKET_HOLE_RADIUS,
   TABLE_HALF_LENGTH,
   TABLE_HALF_WIDTH,
   TABLE_PLAY_LENGTH,
@@ -19,13 +21,56 @@ import { SIDE_GAP, TableGeometry } from '../physics/TableGeometry';
 import { createFeltTexture, createSurfaceTexture } from './ProceduralTextures';
 
 /**
- * Builds visually distinct, architecturally authentic 3D pool tables for all 6 themes.
- * Every pocket is a true, completely unobstructed, deep circular pocket hole:
- * - Felt bed carved via strictly-interior Earcut holes (zero stray triangles across holes)
- * - Recessed central sub-cabinet + 6 perimeter apron rails that stop clear of all 6 pocket wells
- * - Tapered cloth-wrapped cushion jaws funneling cleanly to the pocket rim without overlapping the hole
- * - Curved wrap-around metallic corner castings, side saddles, dark molded leather liners, and drop nets
- * - Named OverheadLamp group hidden automatically in Top / Free / Shot Follow views
+ * Shared exact architectural coordinates (meters) guaranteeing 0.000mm seams
+ * between felt, cushions, wood rails, aprons, corner castings, and side pocket saddles.
+ */
+export const TABLE_FRAME_SPEC = {
+  hl: TABLE_HALF_LENGTH,           // 1.270
+  hw: TABLE_HALF_WIDTH,            // 0.635
+  cushDepth: 0.044,                // cushion back at |x|=1.314, |z|=0.679
+  railWidth: 0.118,                // outer perimeter at |x|=1.432, |z|=0.797
+  railHeight: 0.054,
+  outerHL: TABLE_HALF_LENGTH + 0.044 + 0.118, // 1.432
+  outerHW: TABLE_HALF_WIDTH + 0.044 + 0.118,  // 0.797
+  cornerCenterX: TABLE_HALF_LENGTH + 0.022,   // 1.292
+  cornerCenterZ: TABLE_HALF_WIDTH + 0.022,    // 0.657
+  cornerOuterR: 0.140,                        // 1.292+0.140=1.432, 0.657+0.140=0.797!
+  cornerHoleR: CORNER_POCKET_HOLE_RADIUS,     // 0.067
+  cornerLinerOuterR: CORNER_POCKET_HOLE_RADIUS + 0.014, // 0.081
+  cornerMeetLongX: 1.150,                     // Long wood rail ends here, corner casting starts here
+  cornerMeetShortZ: 0.515,                    // Short wood rail ends here, corner casting starts here
+  sideCenterZ: TABLE_HALF_WIDTH + 0.043,      // 0.678
+  sideHoleR: SIDE_POCKET_HOLE_RADIUS,         // 0.063
+  sideLinerOuterR: SIDE_POCKET_HOLE_RADIUS + 0.013, // 0.076
+  sideMeetLongX: 0.115,                       // Long wood rail starts here, side saddle ends here
+} as const;
+
+/**
+ * Extrudes a 2D shape defined directly in WORLD (x, z) coordinates upward along +Y.
+ * Eliminates all Euler / Y-rotation sign bugs across the 4 corners and 2 sides!
+ * Note: mapping world (x, z) -> shape (x, -z) followed by rotateX(-PI/2) restores exact world (x, y, z)
+ * with outward normals and positive +Y extrusion height!
+ */
+function extrudeWorldXZ(
+  shapeInWorldXZ: THREE.Shape,
+  height: number,
+  bevel = true
+): THREE.BufferGeometry {
+  const geo = new THREE.ExtrudeGeometry(shapeInWorldXZ, {
+    depth: height,
+    bevelEnabled: bevel,
+    bevelThickness: bevel ? 0.003 : 0,
+    bevelSize: bevel ? 0.0022 : 0,
+    bevelSegments: bevel ? 2 : 0,
+  });
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+/**
+ * Builds visually distinct, CAD-exact 3D pool tables for all 6 themes.
+ * All 6 pockets are seamlessly integrated into one continuous outer frame with zero gaps,
+ * exact outward symmetry on all 4 corners and 2 middle pockets, and true open circular wells.
  */
 export function buildPoolTable3D(
   customization: TableCustomization,
@@ -40,13 +85,9 @@ export function buildPoolTable3D(
   const pocketOpt = getPocketOption(customization.pocketId);
   const decorOpt = getDecorOption(customization.decorId);
 
-  const hl = TABLE_HALF_LENGTH; // 1.27
-  const hw = TABLE_HALF_WIDTH;  // 0.635
-  const cg = CORNER_POCKET_GAP; // 0.092
-  const sg = SIDE_GAP;          // 0.071
-  const cushionDepth = 0.044;
-  const railWoodW = 0.118;
-  const railH = 0.054;
+  const S = TABLE_FRAME_SPEC;
+  const cushBackX = S.hl + S.cushDepth; // 1.314
+  const cushBackZ = S.hw + S.cushDepth; // 0.679
 
   // =========================================================================
   // MATERIALS
@@ -88,14 +129,14 @@ export function buildPoolTable3D(
   });
 
   const leatherMat = new THREE.MeshStandardMaterial({
-    color: 0x151313,
-    roughness: 0.48,
+    color: 0x151314,
+    roughness: 0.44,
     metalness: 0.08,
   });
 
   const pocketInnerWallMat = new THREE.MeshStandardMaterial({
-    color: 0x070607,
-    roughness: 0.92,
+    color: 0x060607,
+    roughness: 0.94,
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
@@ -105,8 +146,8 @@ export function buildPoolTable3D(
   });
 
   const netWireMat = new THREE.MeshStandardMaterial({
-    color: 0x221e1b,
-    roughness: 0.7,
+    color: 0x26211d,
+    roughness: 0.68,
     metalness: 0.25,
     wireframe: true,
   });
@@ -124,19 +165,22 @@ export function buildPoolTable3D(
     emissiveIntensity: isEmissiveDecor ? 0.85 : 0.0,
   });
 
+  const hasGlowRim =
+    tableDef.id === 'phantom' ||
+    tableDef.id === 'inferno' ||
+    tableDef.id === 'neon_pulse' ||
+    decorOpt.id === 'decor_spectral_rings';
+
   // =========================================================================
-  // 1. REAL CARVED-OUT FELT BED (6 STRICTLY-INTERIOR OPEN CIRCULAR HOLES!)
+  // 1. REAL CARVED-OUT FELT BED (6 TRUE OPEN CIRCULAR POCKET HOLES!)
   // =========================================================================
-  const feltBed = createCarvedFeltMesh(hl, hw, tableGeo, feltMat);
+  const feltBed = createCarvedFeltMesh(tableGeo, feltMat);
   feltBed.receiveShadow = true;
   root.add(feltBed);
 
-  // Recessed central structural slate box — strictly inset INSIDE all 6 pocket circles
-  // (never blocks any pocket hole from above or below!)
-  const innerCabinetW = TABLE_PLAY_LENGTH - 0.18; // ±1.18m (corner hole inner edge is 1.225m)
-  const innerCabinetD = TABLE_PLAY_WIDTH - 0.18;  // ±0.545m (side hole inner edge is 0.615m)
+  // Recessed structural slate cabinet strictly inset inside all 6 pocket wells
   const coreCabinet = new THREE.Mesh(
-    new THREE.BoxGeometry(innerCabinetW, 0.21, innerCabinetD),
+    new THREE.BoxGeometry(TABLE_PLAY_LENGTH - 0.18, 0.21, TABLE_PLAY_WIDTH - 0.18),
     apronMat
   );
   coreCabinet.position.set(0, -0.107, 0);
@@ -145,268 +189,206 @@ export function buildPoolTable3D(
   root.add(coreCabinet);
 
   // =========================================================================
-  // 2. SIX CUSHION RAILS + OUTER WOOD RAILS + SEGMENTED APRONS (CLEAR OF HOLES!)
+  // 2. SIX FLUSH-MITERED CLOTH CUSHIONS (EXACT 0.000mm CONTACT WITH POCKET LINERS!)
   // =========================================================================
-  const longCushionInner = hl - cg - sg; // 1.107m
-  const longCushionMid = (hl - cg + sg) * 0.5; // 0.6245m
-  const shortCushionInner = TABLE_PLAY_WIDTH - cg * 2; // 1.086m
+  // Exact intersection points where corner liner outer circle (r=0.081) meets cushion back planes
+  const cornerDxOnLong = Math.sqrt(S.cornerLinerOuterR ** 2 - (cushBackZ - S.cornerCenterZ) ** 2); // 0.07795
+  const cornerLongBackX = S.cornerCenterX - cornerDxOnLong; // 1.21405
+  const cornerDzOnShort = Math.sqrt(S.cornerLinerOuterR ** 2 - (cushBackX - S.cornerCenterX) ** 2); // 0.07795
+  const cornerShortBackZ = S.cornerCenterZ - cornerDzOnShort; // 0.57905
 
-  // Outer wood rails stop cleanly at pocket brackets (never encroaching into pocket cutouts!)
-  const longRailMinX = 0.086;
-  const longRailMaxX = 1.204;
-  const longRailLen = longRailMaxX - longRailMinX; // 1.118m
-  const longRailMidX = (longRailMinX + longRailMaxX) * 0.5; // 0.645m
-  const shortRailLen = 1.132; // spans [-0.566, +0.566], strictly clear of corner pockets!
+  // Exact intersection where side liner outer circle (r=0.076) meets long cushion back plane
+  const sideLongBackX = Math.sqrt(S.sideLinerOuterR ** 2 - (cushBackZ - S.sideCenterZ) ** 2); // 0.07599
 
-  const addRailAssembly = (params: {
-    cushionInner: number;
-    cushionMidLocalX: number;
-    leftMiter: number;
-    rightMiter: number;
-    railLen: number;
-    railCenterX: number;
-    railCenterZ: number;
-    cushCenterX: number;
-    cushCenterZ: number;
-    rotY: number;
-    isLong: boolean;
-  }) => {
-    const {
-      cushionInner,
-      leftMiter,
-      rightMiter,
-      railLen,
-      railCenterX,
-      railCenterZ,
-      cushCenterX,
-      cushCenterZ,
-      rotY,
-      isLong,
-    } = params;
+  // 4 Long Cushions (built directly in world XZ coordinates — zero flip bugs!)
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
+      const noseSideX = sx * SIDE_GAP;
+      const noseCornerX = sx * (S.hl - CORNER_POCKET_GAP);
+      const backSideX = sx * sideLongBackX;
+      const backCornerX = sx * cornerLongBackX;
+      const noseZ = sz * S.hw;
+      const backZ = sz * cushBackZ;
 
-    // A. Tapered green cloth cushion jaw (strictly outside pocket hole circles!)
-    const cushGroup = new THREE.Group();
-    cushGroup.position.set(cushCenterX, 0, cushCenterZ);
-    cushGroup.rotation.y = rotY;
+      const mesh = createQuadExtrudeXZ(
+        [
+          [noseSideX, noseZ],
+          [noseCornerX, noseZ],
+          [backCornerX, backZ],
+          [backSideX, backZ],
+        ],
+        CUSHION_HEIGHT,
+        cushionClothMat
+      );
+      mesh.position.y = 0.001;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      root.add(mesh);
+    }
+  }
 
-    const halfIn = cushionInner * 0.5;
-    const cushShape = new THREE.Shape();
-    cushShape.moveTo(-halfIn, 0);
-    cushShape.lineTo(halfIn, 0);
-    cushShape.lineTo(halfIn + rightMiter, cushionDepth);
-    cushShape.lineTo(-halfIn - leftMiter, cushionDepth);
-    cushShape.closePath();
+  // 2 Short Cushions (left & right ends)
+  for (const sx of [-1, 1] as const) {
+    const noseX = sx * S.hl;
+    const backX = sx * cushBackX;
+    const noseZ = S.hw - CORNER_POCKET_GAP;
+    const backZ = cornerShortBackZ;
 
-    const cushGeo = new THREE.ExtrudeGeometry(cushShape, {
-      depth: CUSHION_HEIGHT,
-      bevelEnabled: true,
-      bevelThickness: 0.0035,
-      bevelSize: 0.0025,
-      bevelSegments: 2,
-    });
-    cushGeo.rotateX(-Math.PI / 2);
-    const cushMesh = new THREE.Mesh(cushGeo, cushionClothMat);
-    cushMesh.position.y = 0.001;
-    cushMesh.castShadow = true;
-    cushMesh.receiveShadow = true;
-    cushGroup.add(cushMesh);
-    root.add(cushGroup);
+    const mesh = createQuadExtrudeXZ(
+      [
+        [noseX, -noseZ],
+        [noseX, noseZ],
+        [backX, backZ],
+        [backX, -backZ],
+      ],
+      CUSHION_HEIGHT,
+      cushionClothMat
+    );
+    mesh.position.y = 0.001;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
 
-    // B. Outer wood/material top rail + segmented skirt apron + brass trim + diamond sights
-    const railGroup = new THREE.Group();
-    railGroup.position.set(railCenterX, 0, railCenterZ);
-    railGroup.rotation.y = rotY;
+  // =========================================================================
+  // 3. SIX SEAMLESS WOOD RAILS + CONNECTED SIDE APRONS + INLAID DIAMOND SIGHTS
+  // =========================================================================
+  const longRailLen = S.cornerMeetLongX - S.sideMeetLongX; // 1.035m
+  const longRailMidX = (S.cornerMeetLongX + S.sideMeetLongX) * 0.5; // 0.6325m
+  const longRailMidZ = (cushBackZ + S.outerHW) * 0.5; // 0.738m
 
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
+      const railGeo =
+        tableDef.id === 'neon_pulse' || tableDef.id === 'glacier'
+          ? createChamferedBarGeometry(longRailLen, S.railHeight, S.railWidth)
+          : createBeveledRailGeometry(longRailLen, S.railHeight, S.railWidth);
+      const railMesh = new THREE.Mesh(railGeo, railMat);
+      railMesh.name = `LongRail_${sx > 0 ? 'R' : 'L'}_${sz > 0 ? 'B' : 'T'}`;
+      railMesh.position.set(sx * longRailMidX, S.railHeight * 0.5, sz * longRailMidZ);
+      railMesh.castShadow = true;
+      railMesh.receiveShadow = true;
+      root.add(railMesh);
+
+      // Connected wooden side apron running seamlessly from side saddle (0.115) to corner casting (1.150)
+      const skirt = new THREE.Mesh(
+        new THREE.BoxGeometry(longRailLen + 0.004, 0.175, S.railWidth * 0.84),
+        apronMat
+      );
+      skirt.position.set(sx * longRailMidX, -0.088, sz * (longRailMidZ - 0.008));
+      skirt.castShadow = true;
+      skirt.receiveShadow = true;
+      root.add(skirt);
+
+      // Upper & lower recessed brass/theme molding beads along outer apron face
+      const beadTop = new THREE.Mesh(new THREE.BoxGeometry(longRailLen, 0.01, 0.01), decorMat);
+      beadTop.position.set(sx * longRailMidX, -0.006, sz * (S.outerHW - 0.008));
+      root.add(beadTop);
+
+      const beadBot = new THREE.Mesh(new THREE.BoxGeometry(longRailLen, 0.01, 0.01), decorMat);
+      beadBot.position.set(sx * longRailMidX, -0.152, sz * (S.outerHW - 0.022));
+      root.add(beadBot);
+
+      // 3 regulation diamond sights inlaid flush into top of each long rail segment
+      for (const f of [-0.31, 0, 0.31]) {
+        const sight = createElongatedDiamondInlay(tableDef.id, decorMat, false);
+        sight.position.set(
+          sx * (longRailMidX + f * longRailLen),
+          S.railHeight + 0.0008,
+          sz * longRailMidZ
+        );
+        root.add(sight);
+      }
+    }
+  }
+
+  // 2 Short Wood Rails (spanning exactly z = -0.515 to +0.515, meeting corner castings at 0.000mm!)
+  const shortRailLen = S.cornerMeetShortZ * 2; // 1.030m
+  const shortRailMidX = (cushBackX + S.outerHL) * 0.5; // 1.373m
+
+  for (const sx of [-1, 1] as const) {
     const railGeo =
       tableDef.id === 'neon_pulse' || tableDef.id === 'glacier'
-        ? createChamferedBarGeometry(railLen, railH, railWoodW)
-        : createBeveledRailGeometry(railLen, railH, railWoodW);
+        ? createChamferedBarGeometry(shortRailLen, S.railHeight, S.railWidth)
+        : createBeveledRailGeometry(shortRailLen, S.railHeight, S.railWidth);
+    railGeo.rotateY(Math.PI / 2);
     const railMesh = new THREE.Mesh(railGeo, railMat);
-    railMesh.position.set(0, railH * 0.5 - 0.002, 0);
+    railMesh.name = `ShortRail_${sx > 0 ? 'R' : 'L'}`;
+    railMesh.position.set(sx * shortRailMidX, S.railHeight * 0.5, 0);
     railMesh.castShadow = true;
     railMesh.receiveShadow = true;
-    railGroup.add(railMesh);
+    root.add(railMesh);
 
-    // Segmented side apron board underneath ONLY this rail segment (leaves all 6 pockets open!)
-    const skirtBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(railLen - 0.01, 0.17, railWoodW * 0.72),
+    const skirt = new THREE.Mesh(
+      new THREE.BoxGeometry(S.railWidth * 0.84, 0.175, shortRailLen + 0.004),
       apronMat
     );
-    skirtBoard.position.set(0, -0.095, 0.01);
-    skirtBoard.castShadow = true;
-    skirtBoard.receiveShadow = true;
-    railGroup.add(skirtBoard);
+    skirt.position.set(sx * (shortRailMidX - 0.008), -0.088, 0);
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    root.add(skirt);
 
-    // Recessed brushed-brass / theme accent inlay line along outer skirt face
-    const trimLine = new THREE.Mesh(new THREE.BoxGeometry(railLen - 0.02, 0.01, 0.01), decorMat);
-    trimLine.position.set(0, -0.008, -railWoodW * 0.5 + 0.003);
-    railGroup.add(trimLine);
+    const beadTop = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, shortRailLen), decorMat);
+    beadTop.position.set(sx * (S.outerHL - 0.008), -0.006, 0);
+    root.add(beadTop);
 
-    const lowerTrim = new THREE.Mesh(new THREE.BoxGeometry(railLen - 0.06, 0.01, 0.01), decorMat);
-    lowerTrim.position.set(0, -0.145, -railWoodW * 0.36 + 0.005);
-    railGroup.add(lowerTrim);
+    const beadBot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, shortRailLen), decorMat);
+    beadBot.position.set(sx * (S.outerHL - 0.022), -0.152, 0);
+    root.add(beadBot);
 
-    // Elongated diamond rail sights inlaid flush into top surface (3 per segment)
-    const sightOffsets = isLong
-      ? [-railLen * 0.31, 0, railLen * 0.31]
-      : [-railLen * 0.28, 0, railLen * 0.28];
-
-    for (const sx of sightOffsets) {
-      const sight = createElongatedDiamondInlay(tableDef.id, decorMat);
-      sight.position.set(sx, railH - 0.001, 0.002);
-      railGroup.add(sight);
+    for (const f of [-0.28, 0, 0.28]) {
+      const sight = createElongatedDiamondInlay(tableDef.id, decorMat, true);
+      sight.position.set(sx * shortRailMidX, S.railHeight + 0.0008, f * shortRailLen);
+      root.add(sight);
     }
-
-    root.add(railGroup);
-  };
-
-  // Corner ends flare 38mm outward toward corner casting; side ends flare 3mm (always clear of 63mm hole!)
-  const cornerMiter = 0.038;
-  const sideMiter = 0.003;
-  const railZOffset = hw + cushionDepth + railWoodW * 0.5;
-  const railXOffset = hl + cushionDepth + railWoodW * 0.5;
-
-  // Top-left (inward +Z, rotY = 0; local -X = corner, local +X = side)
-  addRailAssembly({
-    cushionInner: longCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: cornerMiter,
-    rightMiter: sideMiter,
-    railLen: longRailLen,
-    railCenterX: -longRailMidX,
-    railCenterZ: -railZOffset,
-    cushCenterX: -longCushionMid,
-    cushCenterZ: -hw,
-    rotY: 0,
-    isLong: true,
-  });
-  // Top-right (inward +Z, rotY = 0; local -X = side, local +X = corner)
-  addRailAssembly({
-    cushionInner: longCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: sideMiter,
-    rightMiter: cornerMiter,
-    railLen: longRailLen,
-    railCenterX: longRailMidX,
-    railCenterZ: -railZOffset,
-    cushCenterX: longCushionMid,
-    cushCenterZ: -hw,
-    rotY: 0,
-    isLong: true,
-  });
-  // Bottom-left (inward -Z, rotY = PI; local -X = side, local +X = corner)
-  addRailAssembly({
-    cushionInner: longCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: sideMiter,
-    rightMiter: cornerMiter,
-    railLen: longRailLen,
-    railCenterX: -longRailMidX,
-    railCenterZ: railZOffset,
-    cushCenterX: -longCushionMid,
-    cushCenterZ: hw,
-    rotY: Math.PI,
-    isLong: true,
-  });
-  // Bottom-right (inward -Z, rotY = PI; local -X = corner, local +X = side)
-  addRailAssembly({
-    cushionInner: longCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: cornerMiter,
-    rightMiter: sideMiter,
-    railLen: longRailLen,
-    railCenterX: longRailMidX,
-    railCenterZ: railZOffset,
-    cushCenterX: longCushionMid,
-    cushCenterZ: hw,
-    rotY: Math.PI,
-    isLong: true,
-  });
-  // Left short rail (inward +X, rotY = PI/2)
-  addRailAssembly({
-    cushionInner: shortCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: cornerMiter,
-    rightMiter: cornerMiter,
-    railLen: shortRailLen,
-    railCenterX: -railXOffset,
-    railCenterZ: 0,
-    cushCenterX: -hl,
-    cushCenterZ: 0,
-    rotY: Math.PI / 2,
-    isLong: false,
-  });
-  // Right short rail (inward -X, rotY = -PI/2)
-  addRailAssembly({
-    cushionInner: shortCushionInner,
-    cushionMidLocalX: 0,
-    leftMiter: cornerMiter,
-    rightMiter: cornerMiter,
-    railLen: shortRailLen,
-    railCenterX: railXOffset,
-    railCenterZ: 0,
-    cushCenterX: hl,
-    cushCenterZ: 0,
-    rotY: -Math.PI / 2,
-    isLong: false,
-  });
+  }
 
   // =========================================================================
-  // 3. SIX UNOBSTRUCTED REAL POCKET HOLES, CASTINGS, LEATHER LINERS & DROP NETS
+  // 4. FOUR INTEGRATED CORNER POCKETS (BUILT DIRECTLY IN WORLD XZ — 0.000mm SEAMS!)
   // =========================================================================
-  for (const p of tableGeo.pockets) {
-    if (p.kind === 'corner') {
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
       root.add(
-        buildCornerPocketAssembly({
-          sx: Math.sign(p.x),
-          sz: Math.sign(p.z),
-          pocketX: p.dropX,
-          pocketZ: p.dropZ,
-          holeR: p.holeRadius,
-          railH,
+        buildIntegratedCornerPocket({
+          sx,
+          sz,
           hardwareMat: pocketHardwareMat,
           leatherMat,
           innerWallMat: pocketInnerWallMat,
           abyssMat: pocketAbyssMat,
           netMat: netWireMat,
           decorMat,
-          hasGlowRim:
-            tableDef.id === 'phantom' ||
-            tableDef.id === 'inferno' ||
-            tableDef.id === 'neon_pulse' ||
-            decorOpt.id === 'decor_spectral_rings',
-        })
-      );
-    } else {
-      root.add(
-        buildSidePocketAssembly({
-          sz: Math.sign(p.z),
-          pocketZ: p.dropZ,
-          holeR: p.holeRadius,
-          railH,
-          hardwareMat: pocketHardwareMat,
-          leatherMat,
-          innerWallMat: pocketInnerWallMat,
-          abyssMat: pocketAbyssMat,
-          netMat: netWireMat,
-          decorMat,
-          hasGlowRim:
-            tableDef.id === 'phantom' ||
-            tableDef.id === 'inferno' ||
-            tableDef.id === 'neon_pulse' ||
-            decorOpt.id === 'decor_spectral_rings',
+          hasGlowRim,
         })
       );
     }
   }
 
   // =========================================================================
-  // 4. TABLE-UNIQUE ARCHITECTURAL PEDESTALS & LEGS
+  // 5. TWO INTEGRATED MIDDLE (SIDE) POCKETS (BUILT DIRECTLY IN WORLD XZ — 0.000mm SEAMS!)
+  // =========================================================================
+  for (const sz of [-1, 1] as const) {
+    root.add(
+      buildIntegratedSidePocket({
+        sz,
+        hardwareMat: pocketHardwareMat,
+        leatherMat,
+        innerWallMat: pocketInnerWallMat,
+        abyssMat: pocketAbyssMat,
+        netMat: netWireMat,
+        decorMat,
+        hasGlowRim,
+      })
+    );
+  }
+
+  // =========================================================================
+  // 6. TABLE-UNIQUE ARCHITECTURAL PEDESTALS & LEGS
   // =========================================================================
   addUniqueTableArchitecture(root, tableDef.id, railMat, apronMat, pocketHardwareMat, decorMat);
 
   // =========================================================================
-  // 5. OVERHEAD CHAMPIONSHIP BILLIARD LAMP (auto-hidden in Top/Free/Overview!)
+  // 7. OVERHEAD CHAMPIONSHIP BILLIARD LAMP (auto-hidden in Top / Free / Shot views!)
   // =========================================================================
   const lampGroup = new THREE.Group();
   lampGroup.name = 'OverheadLamp';
@@ -439,24 +421,43 @@ export function buildPoolTable3D(
 }
 
 /**
- * Builds the flat felt bed at y = 0 with 6 strictly-interior circular pocket holes.
- * Because outerHL = hl + 0.148 (1.418) and outerHW = hw + 0.148 (0.783) completely enclose
- * every hole with >4cm margin, Three.js Earcut triangulates 6 clean open holes with zero artifacts.
+ * Helper to extrude a 4-vertex polygon specified in world (x, z) coordinates upward by `height`.
+ * Automatically guarantees CCW winding in Shape XY space (where shapeY = -worldZ).
+ */
+function createQuadExtrudeXZ(
+  ptsWorldXZ: Array<[number, number]>,
+  height: number,
+  mat: THREE.Material
+): THREE.Mesh {
+  const pts2D = ptsWorldXZ.map(([x, z]) => new THREE.Vector2(x, -z));
+  // Ensure positive signed area (CCW) so normals always point cleanly outward!
+  let area = 0;
+  for (let i = 0; i < pts2D.length; i++) {
+    const a = pts2D[i];
+    const b = pts2D[(i + 1) % pts2D.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  if (area < 0) pts2D.reverse();
+
+  const shape = new THREE.Shape(pts2D);
+  const geo = extrudeWorldXZ(shape, height, true);
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Felt bed at y = 0 with 6 strictly-interior circular pocket holes and rounded outer corners
+ * tucked cleanly inside the continuous outer wood & brass frame.
  */
 function createCarvedFeltMesh(
-  hl: number,
-  hw: number,
   tableGeo: TableGeometry,
   feltMat: THREE.Material
 ): THREE.Mesh {
-  // Corner center is at (±1.292, ±0.657). Using corner outer radius R = 0.118 keeps felt:
-  // - 5.1cm OUTSIDE every pocket hole (zero Earcut overlap!)
-  // - 2.1cm INSIDE the curved corner metal castings & outer wood rails (zero green corner peek!)
-  const cx = hl + 0.022;
-  const cy = hw + 0.022;
-  const rOut = 0.118;
-  const outerHL = cx + rOut; // 1.410 (< 1.432 outer rail)
-  const outerHW = cy + rOut; // 0.775 (< 0.797 outer rail, > 0.741 side hole outer edge)
+  const S = TABLE_FRAME_SPEC;
+  const cx = S.cornerCenterX;
+  const cy = S.cornerCenterZ;
+  const rOut = 0.122; // 5.5cm outside hole (0.067), 1.8cm inside outer corner casting (0.140)
+  const outerHL = cx + rOut; // 1.414 (< 1.432)
+  const outerHW = cy + rOut; // 0.779 (< 0.797, > 0.741 side hole outer edge)
 
   const shape = new THREE.Shape();
   shape.moveTo(-cx, -outerHW);
@@ -470,7 +471,6 @@ function createCarvedFeltMesh(
   shape.absarc(-cx, -cy, rOut, Math.PI, Math.PI * 1.5, false);
   shape.closePath();
 
-  // Shape Y maps to world -Z after rotateX(-PI/2)
   for (const p of tableGeo.pockets) {
     const hole = new THREE.Path();
     hole.absarc(p.dropX, -p.dropZ, p.holeRadius, 0, Math.PI * 2, true);
@@ -483,23 +483,28 @@ function createCarvedFeltMesh(
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    uv.setXY(i, (x + hl) / (hl * 2), (y + hw) / (hw * 2));
+    uv.setXY(i, (x + S.hl) / (S.hl * 2), (y + S.hw) / (S.hw * 2));
   }
   uv.needsUpdate = true;
 
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, feltMat);
+  mesh.name = 'FeltBed';
   mesh.position.y = 0;
   return mesh;
 }
 
-function buildCornerPocketAssembly(opts: {
-  sx: number;
-  sz: number;
-  pocketX: number;
-  pocketZ: number;
-  holeR: number;
-  railH: number;
+/**
+ * Builds a 100% flush, zero-gap Corner Pocket Assembly directly in world (x, z) coordinates
+ * for quadrant (sx, sz). Every point is sampled cleanly in world XZ, guaranteeing:
+ * - Flush 0.000mm vertical mating against BOTH the long wood rail (|x|=1.150) and short wood rail (|z|=0.515)
+ * - Exact outer corner curve (R=0.140) tangent to both outer table rails (1.432 & 0.797)
+ * - Exact symmetric molded leather collar hugging the open circular hole (r=0.067)
+ * - Connected outer brass apron shroud + hanging woven drop basket
+ */
+function buildIntegratedCornerPocket(opts: {
+  sx: 1 | -1;
+  sz: 1 | -1;
   hardwareMat: THREE.Material;
   leatherMat: THREE.Material;
   innerWallMat: THREE.Material;
@@ -508,131 +513,153 @@ function buildCornerPocketAssembly(opts: {
   decorMat: THREE.Material;
   hasGlowRim: boolean;
 }): THREE.Group {
-  const {
-    sx,
-    sz,
-    pocketX,
-    pocketZ,
-    holeR,
-    railH,
-    hardwareMat,
-    leatherMat,
-    innerWallMat,
-    abyssMat,
-    netMat,
-    decorMat,
-    hasGlowRim,
-  } = opts;
-
+  const { sx, sz, hardwareMat, leatherMat, innerWallMat, abyssMat, netMat, decorMat, hasGlowRim } =
+    opts;
+  const S = TABLE_FRAME_SPEC;
   const group = new THREE.Group();
-  group.position.set(pocketX, 0, pocketZ);
+  group.name = `CornerPocket_${sx > 0 ? 'R' : 'L'}_${sz > 0 ? 'B' : 'T'}`;
 
-  let rotY = 0;
-  if (sx > 0 && sz > 0) rotY = 0;
-  else if (sx < 0 && sz > 0) rotY = -Math.PI / 2;
-  else if (sx < 0 && sz < 0) rotY = Math.PI;
-  else rotY = Math.PI / 2;
-  group.rotation.y = rotY;
+  const cx = S.cornerCenterX; // 1.292
+  const cz = S.cornerCenterZ; // 0.657
+  const cushBackX = S.hl + S.cushDepth; // 1.314
+  const cushBackZ = S.hw + S.cushDepth; // 0.679
+  const holeR = S.cornerHoleR;          // 0.067
+  const linerR = S.cornerLinerOuterR;   // 0.081
 
-  // 1. Deep dark open cylindrical pocket well extending cleanly DOWN from y = 0 to y = -0.175
+  // Helper: map canonical (+1, +1) bottom-right quadrant point (u, v) to target quadrant (sx*u, sz*v)
+  // and into Shape 2D space (shapeX = worldX, shapeY = -worldZ)
+  const toShapePt = (u: number, v: number): THREE.Vector2 => new THREE.Vector2(sx * u, -sz * v);
+
+  // Compute exact symmetric angles where linerR circle meets cushBackX and cushBackZ in canonical (+1,+1)
+  const thetaShort = Math.atan2(
+    -Math.sqrt(linerR * linerR - (cushBackX - cx) ** 2),
+    cushBackX - cx
+  ); // ≈ -1.2956 rad (-74.2°)
+  const thetaLong = Math.atan2(
+    cushBackZ - cz,
+    -Math.sqrt(linerR * linerR - (cushBackZ - cz) ** 2)
+  ); // ≈ +2.866 rad (+164.2°)
+
+  // 1. SOLID INTEGRATED CORNER BRASS CASTING (flush with both wood rails & outer corner!)
+  const castPts: THREE.Vector2[] = [];
+  // Outer edge along long rail from x=1.150 to corner arc start (1.292, 0.797)
+  castPts.push(toShapePt(S.cornerMeetLongX, S.outerHW));
+  castPts.push(toShapePt(cx, S.outerHW));
+  // Smooth quarter-circle outer corner (from angle +PI/2 down to 0 in canonical +u,+v)
+  const arcSegs = 22;
+  for (let i = 1; i <= arcSegs; i++) {
+    const a = (Math.PI / 2) * (1 - i / arcSegs);
+    castPts.push(toShapePt(cx + Math.cos(a) * S.cornerOuterR, cz + Math.sin(a) * S.cornerOuterR));
+  }
+  // Outer edge along short rail down to z=0.515, then across short wood rail width to cushBackX
+  castPts.push(toShapePt(S.outerHL, S.cornerMeetShortZ));
+  castPts.push(toShapePt(cushBackX, S.cornerMeetShortZ));
+  // Inner pocket throat arc sweeping symmetrically from thetaShort -> thetaLong around (cx, cz)
+  const innerSegs = 26;
+  for (let i = 0; i <= innerSegs; i++) {
+    const a = thetaShort + ((thetaLong - thetaShort) * i) / innerSegs;
+    castPts.push(toShapePt(cx + Math.cos(a) * linerR, cz + Math.sin(a) * linerR));
+  }
+  // Back along long cushion lip to long wood rail join (1.150, 0.679)
+  castPts.push(toShapePt(S.cornerMeetLongX, cushBackZ));
+
+  const castShape = makeCCWShape(castPts);
+  const castMesh = new THREE.Mesh(extrudeWorldXZ(castShape, S.railHeight + 0.002, true), hardwareMat);
+  castMesh.name = 'CornerCasting';
+  castMesh.position.y = -0.001;
+  castMesh.castShadow = true;
+  castMesh.receiveShadow = true;
+  group.add(castMesh);
+
+  // 2. CONNECTED CORNER APRON SKIRT (drops seamlessly below the corner casting & connects both side aprons!)
+  const skirtPts: THREE.Vector2[] = [];
+  const skirtOuterR = S.cornerOuterR - 0.012;
+  skirtPts.push(toShapePt(S.cornerMeetLongX, S.outerHW - 0.012));
+  skirtPts.push(toShapePt(cx, S.outerHW - 0.012));
+  for (let i = 1; i <= 18; i++) {
+    const a = (Math.PI / 2) * (1 - i / 18);
+    skirtPts.push(toShapePt(cx + Math.cos(a) * skirtOuterR, cz + Math.sin(a) * skirtOuterR));
+  }
+  skirtPts.push(toShapePt(S.outerHL - 0.012, S.cornerMeetShortZ));
+  skirtPts.push(toShapePt(S.outerHL - 0.052, S.cornerMeetShortZ));
+  for (let i = 0; i <= 18; i++) {
+    const a = thetaShort + ((thetaLong - thetaShort) * i) / 18;
+    skirtPts.push(toShapePt(cx + Math.cos(a) * (holeR + 0.006), cz + Math.sin(a) * (holeR + 0.006)));
+  }
+  skirtPts.push(toShapePt(S.cornerMeetLongX, S.outerHW - 0.052));
+
+  const skirtShape = makeCCWShape(skirtPts);
+  const skirtMesh = new THREE.Mesh(extrudeWorldXZ(skirtShape, 0.145, false), hardwareMat);
+  skirtMesh.position.y = -0.145;
+  skirtMesh.castShadow = true;
+  group.add(skirtMesh);
+
+  // 3. MOLDED DARK LEATHER POCKET LINER COLLAR (sits flush inside linerR..holeR, raised 4mm above brass!)
+  const linerPts: THREE.Vector2[] = [];
+  const linerSegs = 24;
+  for (let i = 0; i <= linerSegs; i++) {
+    const a = thetaShort + ((thetaLong - thetaShort) * i) / linerSegs;
+    linerPts.push(toShapePt(cx + Math.cos(a) * (linerR + 0.002), cz + Math.sin(a) * (linerR + 0.002)));
+  }
+  for (let i = linerSegs; i >= 0; i--) {
+    const a = thetaShort + ((thetaLong - thetaShort) * i) / linerSegs;
+    linerPts.push(toShapePt(cx + Math.cos(a) * holeR, cz + Math.sin(a) * holeR));
+  }
+  const linerShape = makeCCWShape(linerPts);
+  const linerMesh = new THREE.Mesh(extrudeWorldXZ(linerShape, S.railHeight + 0.006, true), leatherMat);
+  linerMesh.name = 'CornerLeatherLiner';
+  linerMesh.position.y = 0.0;
+  linerMesh.castShadow = true;
+  group.add(linerMesh);
+
+  // 4. DEEP OPEN PITCH-BLACK POCKET WELL + HANGING DROP BASKET (centered at exact world pocket position!)
+  const wx = sx * cx;
+  const wz = sz * cz;
+
   const wellWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(holeR, holeR * 0.88, 0.175, 28, 1, true),
+    new THREE.CylinderGeometry(holeR, holeR * 0.88, 0.178, 28, 1, true),
     innerWallMat
   );
-  wellWall.position.y = -0.088;
+  wellWall.position.set(wx, -0.089, wz);
   group.add(wellWall);
 
   const abyssDisc = new THREE.Mesh(new THREE.CircleGeometry(holeR * 0.9, 24), abyssMat);
   abyssDisc.rotation.x = -Math.PI / 2;
-  abyssDisc.position.y = -0.172;
+  abyssDisc.position.set(wx, -0.175, wz);
   group.add(abyssDisc);
 
-  // 2. Curved molded dark leather inner pocket collar around the outer 225° (leaves felt mouth 100% open!)
-  const leatherArc = createArcShell(
-    holeR + 0.001,
-    holeR + 0.02,
-    railH + 0.006,
-    -0.38,
-    Math.PI * 0.88,
-    26
-  );
-  const leatherRim = new THREE.Mesh(leatherArc, leatherMat);
-  leatherRim.position.y = 0.0;
-  leatherRim.castShadow = true;
-  group.add(leatherRim);
-
-  const leatherBead = new THREE.Mesh(
-    new THREE.TorusGeometry(holeR + 0.01, 0.008, 10, 24, Math.PI * 1.24),
-    leatherMat
-  );
-  leatherBead.rotation.x = Math.PI / 2;
-  leatherBead.rotation.z = -0.36;
-  leatherBead.position.y = railH + 0.005;
-  group.add(leatherBead);
-
-  // 3. Curved brushed-metal outer corner casting wrapping seamlessly onto both wood rails
-  const castingArc = createArcShell(
-    holeR + 0.019,
-    holeR + 0.072,
-    railH + 0.008,
-    -0.48,
-    Math.PI * 0.98,
-    30
-  );
-  const casting = new THREE.Mesh(castingArc, hardwareMat);
-  casting.position.y = -0.003;
-  casting.castShadow = true;
-  casting.receiveShadow = true;
-  group.add(casting);
-
-  // Curved brass outer skirt hugging the drop cup below the corner casting
-  const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(
-      holeR + 0.064,
-      holeR + 0.018,
-      0.085,
-      20,
-      1,
-      false,
-      -0.35,
-      Math.PI * 0.88
-    ),
-    hardwareMat
-  );
-  skirt.position.y = -0.048;
-  group.add(skirt);
-
-  // 4. Hanging woven diamond-mesh drop basket + brass bottom ring underneath (strictly below y = -0.175 bottom!)
   const basketNet = new THREE.Mesh(
-    new THREE.CylinderGeometry(holeR * 0.98, holeR * 0.62, 0.145, 14, 5, true),
+    new THREE.CylinderGeometry(holeR * 0.98, holeR * 0.62, 0.12, 14, 4, true),
     netMat
   );
-  basketNet.position.set(0.012, -0.155, 0.012);
+  basketNet.position.set(wx, -0.185, wz);
   group.add(basketNet);
 
   const bottomRing = new THREE.Mesh(
-    new THREE.TorusGeometry(holeR * 0.63, 0.009, 8, 18),
+    new THREE.TorusGeometry(holeR * 0.63, 0.0085, 8, 18),
     hardwareMat
   );
   bottomRing.rotation.x = Math.PI / 2;
-  bottomRing.position.set(0.012, -0.225, 0.012);
+  bottomRing.position.set(wx, -0.244, wz);
   group.add(bottomRing);
 
   if (hasGlowRim) {
     const glow = new THREE.Mesh(new THREE.TorusGeometry(holeR * 0.96, 0.0035, 8, 24), decorMat);
     glow.rotation.x = Math.PI / 2;
-    glow.position.y = -0.01;
+    glow.position.set(wx, -0.009, wz);
     group.add(glow);
   }
 
   return group;
 }
 
-function buildSidePocketAssembly(opts: {
-  sz: number;
-  pocketZ: number;
-  holeR: number;
-  railH: number;
+/**
+ * Builds a 100% flush, zero-gap Side (Middle) Pocket Assembly directly in world (x, z) coordinates
+ * for sz = +1 (bottom side) or sz = -1 (top side).
+ * Mates at 0.000mm with both left and right long wood rails at x = ±0.115!
+ */
+function buildIntegratedSidePocket(opts: {
+  sz: 1 | -1;
   hardwareMat: THREE.Material;
   leatherMat: THREE.Material;
   innerWallMat: THREE.Material;
@@ -641,87 +668,114 @@ function buildSidePocketAssembly(opts: {
   decorMat: THREE.Material;
   hasGlowRim: boolean;
 }): THREE.Group {
-  const {
-    sz,
-    pocketZ,
-    holeR,
-    railH,
-    hardwareMat,
-    leatherMat,
-    innerWallMat,
-    abyssMat,
-    netMat,
-    decorMat,
-    hasGlowRim,
-  } = opts;
-
+  const { sz, hardwareMat, leatherMat, innerWallMat, abyssMat, netMat, decorMat, hasGlowRim } = opts;
+  const S = TABLE_FRAME_SPEC;
   const group = new THREE.Group();
-  group.position.set(0, 0, pocketZ);
-  group.rotation.y = sz > 0 ? 0 : Math.PI;
+  group.name = `SidePocket_${sz > 0 ? 'B' : 'T'}`;
 
-  // 1. Deep open pitch-black circular well directly under the carved felt hole
+  const cz = S.sideCenterZ; // 0.678
+  const cushBackZ = S.hw + S.cushDepth; // 0.679
+  const holeR = S.sideHoleR;            // 0.063
+  const linerR = S.sideLinerOuterR;     // 0.076
+
+  const toShapePt = (x: number, zPos: number): THREE.Vector2 => new THREE.Vector2(x, -sz * zPos);
+
+  const startAngle = Math.atan2(cushBackZ - cz, linerR); // ≈ +0.013 rad
+  const endAngle = Math.PI - startAngle;                 // ≈ PI - 0.013 rad
+
+  // 1. SOLID INTEGRATED SIDE SADDLE BRACKET (spans x = -0.115..+0.115 flush with BOTH long rails!)
+  const saddlePts: THREE.Vector2[] = [];
+  // Outer face along z = 0.797 with subtle sculpted 8mm outward curve over pocket center
+  const outerSegs = 18;
+  for (let i = 0; i <= outerSegs; i++) {
+    const t = i / outerSegs;
+    const x = -S.sideMeetLongX + t * (S.sideMeetLongX * 2);
+    const bulge = Math.sin(t * Math.PI) * 0.008;
+    saddlePts.push(toShapePt(x, S.outerHW + bulge));
+  }
+  // Right rail mating face down to cushion back line (x = +0.115, z = 0.679)
+  saddlePts.push(toShapePt(S.sideMeetLongX, cushBackZ));
+  // Semicircular pocket throat cutout hugging linerR (sweeping right -> outward -> left)
+  const innerSegs = 24;
+  for (let i = 0; i <= innerSegs; i++) {
+    const a = startAngle + ((endAngle - startAngle) * i) / innerSegs;
+    saddlePts.push(toShapePt(Math.cos(a) * linerR, cz + Math.sin(a) * linerR));
+  }
+  // Left rail mating face back to outer rail (x = -0.115, z = 0.679)
+  saddlePts.push(toShapePt(-S.sideMeetLongX, cushBackZ));
+
+  const saddleShape = makeCCWShape(saddlePts);
+  const saddleMesh = new THREE.Mesh(
+    extrudeWorldXZ(saddleShape, S.railHeight + 0.002, true),
+    hardwareMat
+  );
+  saddleMesh.name = 'SideSaddle';
+  saddleMesh.position.y = -0.001;
+  saddleMesh.castShadow = true;
+  saddleMesh.receiveShadow = true;
+  group.add(saddleMesh);
+
+  // 2. CONNECTED SIDE POCKET APRON SHROUD (bridges left & right wooden aprons seamlessly!)
+  const shroudPts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const x = -S.sideMeetLongX + t * (S.sideMeetLongX * 2);
+    const bulge = Math.sin(t * Math.PI) * 0.008;
+    shroudPts.push(toShapePt(x, S.outerHW - 0.012 + bulge));
+  }
+  shroudPts.push(toShapePt(S.sideMeetLongX, S.outerHW - 0.05));
+  for (let i = 0; i <= 16; i++) {
+    const a = startAngle + ((endAngle - startAngle) * i) / 16;
+    shroudPts.push(toShapePt(Math.cos(a) * (holeR + 0.006), cz + Math.sin(a) * (holeR + 0.006)));
+  }
+  shroudPts.push(toShapePt(-S.sideMeetLongX, S.outerHW - 0.05));
+
+  const shroudShape = makeCCWShape(shroudPts);
+  const shroudMesh = new THREE.Mesh(extrudeWorldXZ(shroudShape, 0.145, false), hardwareMat);
+  shroudMesh.position.y = -0.145;
+  shroudMesh.castShadow = true;
+  group.add(shroudMesh);
+
+  // 3. MOLDED DARK LEATHER SEMICIRCULAR LINER COLLAR (raised 4mm flush inside saddle!)
+  const linerPts: THREE.Vector2[] = [];
+  const linerSegs = 22;
+  for (let i = 0; i <= linerSegs; i++) {
+    const a = startAngle + ((endAngle - startAngle) * i) / linerSegs;
+    linerPts.push(toShapePt(Math.cos(a) * (linerR + 0.002), cz + Math.sin(a) * (linerR + 0.002)));
+  }
+  for (let i = linerSegs; i >= 0; i--) {
+    const a = startAngle + ((endAngle - startAngle) * i) / linerSegs;
+    linerPts.push(toShapePt(Math.cos(a) * holeR, cz + Math.sin(a) * holeR));
+  }
+  const linerShape = makeCCWShape(linerPts);
+  const linerMesh = new THREE.Mesh(
+    extrudeWorldXZ(linerShape, S.railHeight + 0.006, true),
+    leatherMat
+  );
+  linerMesh.name = 'SideLeatherLiner';
+  linerMesh.position.y = 0.0;
+  group.add(linerMesh);
+
+  // 4. DEEP OPEN PITCH-BLACK POCKET WELL + HANGING DROP BASKET
+  const wz = sz * cz;
+
   const wellWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(holeR, holeR * 0.86, 0.175, 26, 1, true),
+    new THREE.CylinderGeometry(holeR, holeR * 0.86, 0.178, 26, 1, true),
     innerWallMat
   );
-  wellWall.position.y = -0.088;
+  wellWall.position.set(0, -0.089, wz);
   group.add(wellWall);
 
   const abyssDisc = new THREE.Mesh(new THREE.CircleGeometry(holeR * 0.88, 22), abyssMat);
   abyssDisc.rotation.x = -Math.PI / 2;
-  abyssDisc.position.y = -0.172;
+  abyssDisc.position.set(0, -0.175, wz);
   group.add(abyssDisc);
 
-  // 2. Semicircular dark leather collar strictly OUTSIDE holeR along the outward rail half
-  const leatherArc = createArcShell(
-    holeR + 0.001,
-    holeR + 0.019,
-    railH + 0.005,
-    0.04,
-    Math.PI - 0.04,
-    24
-  );
-  const leatherRim = new THREE.Mesh(leatherArc, leatherMat);
-  leatherRim.position.y = 0.0;
-  group.add(leatherRim);
-
-  const leatherBead = new THREE.Mesh(
-    new THREE.TorusGeometry(holeR + 0.009, 0.0075, 10, 22, Math.PI * 0.96),
-    leatherMat
-  );
-  leatherBead.rotation.x = Math.PI / 2;
-  leatherBead.rotation.z = 0.06;
-  leatherBead.position.y = railH + 0.004;
-  group.add(leatherBead);
-
-  // 3. Brushed metallic saddle bracket + clean rail end-cap trim strictly outside holeR!
-  const saddleArc = createArcShell(
-    holeR + 0.018,
-    holeR + 0.056,
-    railH + 0.007,
-    -0.06,
-    Math.PI + 0.06,
-    26
-  );
-  const saddle = new THREE.Mesh(saddleArc, hardwareMat);
-  saddle.position.y = -0.003;
-  saddle.castShadow = true;
-  group.add(saddle);
-
-  // Small side metallic collar plates meeting the ends of the left/right wood rails cleanly at |x| = 0.086
-  for (const side of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.022, railH + 0.004, 0.118), hardwareMat);
-    cap.position.set(side * 0.088, railH * 0.5 - 0.002, 0.06);
-    cap.castShadow = true;
-    group.add(cap);
-  }
-
-  // 4. Hanging woven diamond-mesh drop basket + brass bottom ring
   const basketNet = new THREE.Mesh(
-    new THREE.CylinderGeometry(holeR * 0.96, holeR * 0.6, 0.15, 14, 5, true),
+    new THREE.CylinderGeometry(holeR * 0.96, holeR * 0.6, 0.125, 14, 4, true),
     netMat
   );
-  basketNet.position.set(0, -0.155, 0.015);
+  basketNet.position.set(0, -0.186, wz);
   group.add(basketNet);
 
   const bottomRing = new THREE.Mesh(
@@ -729,61 +783,40 @@ function buildSidePocketAssembly(opts: {
     hardwareMat
   );
   bottomRing.rotation.x = Math.PI / 2;
-  bottomRing.position.set(0, -0.228, 0.015);
+  bottomRing.position.set(0, -0.246, wz);
   group.add(bottomRing);
 
   if (hasGlowRim) {
     const glow = new THREE.Mesh(new THREE.TorusGeometry(holeR * 0.95, 0.0035, 8, 22), decorMat);
     glow.rotation.x = Math.PI / 2;
-    glow.position.y = -0.01;
+    glow.position.set(0, -0.009, wz);
     group.add(glow);
   }
 
   return group;
 }
 
-function createArcShell(
-  innerR: number,
-  outerR: number,
-  height: number,
-  startAngle: number,
-  endAngle: number,
-  segments: number
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  for (let i = 0; i <= segments; i++) {
-    const a = startAngle + ((endAngle - startAngle) * i) / segments;
-    const x = Math.cos(a) * outerR;
-    const y = -Math.sin(a) * outerR;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+/** Ensures polygon vertices are wound counter-clockwise before building a THREE.Shape */
+function makeCCWShape(pts: THREE.Vector2[]): THREE.Shape {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a.x * b.y - b.x * a.y;
   }
-  for (let i = segments; i >= 0; i--) {
-    const a = startAngle + ((endAngle - startAngle) * i) / segments;
-    const x = Math.cos(a) * innerR;
-    const y = -Math.sin(a) * innerR;
-    shape.lineTo(x, y);
-  }
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height,
-    bevelEnabled: true,
-    bevelThickness: 0.003,
-    bevelSize: 0.0025,
-    bevelSegments: 2,
-  });
-  geo.rotateX(-Math.PI / 2);
-  return geo;
+  const ordered = area < 0 ? [...pts].reverse() : pts;
+  return new THREE.Shape(ordered);
 }
 
 function createElongatedDiamondInlay(
   tableId: TableCustomization['tableId'],
-  mat: THREE.Material
+  mat: THREE.Material,
+  rotatedForShortRail: boolean
 ): THREE.Mesh {
   if (tableId === 'celestial') {
     const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.0085, 0), mat);
     mesh.scale.set(1.2, 0.25, 0.7);
+    if (rotatedForShortRail) mesh.rotation.y = Math.PI / 2;
     return mesh;
   }
   const shape = new THREE.Shape();
@@ -794,12 +827,14 @@ function createElongatedDiamondInlay(
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.0025, bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
-  return new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  if (rotatedForShortRail) mesh.rotation.y = Math.PI / 2;
+  return mesh;
 }
 
 function createBeveledRailGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
-  const b = 0.008;
+  const b = 0.007;
   const hw = d * 0.5;
   const hh = h * 0.5;
   shape.moveTo(-hw, -hh);
@@ -817,7 +852,7 @@ function createBeveledRailGeometry(w: number, h: number, d: number): THREE.Buffe
 
 function createChamferedBarGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
-  const ch = 0.012;
+  const ch = 0.011;
   const hw = d * 0.5;
   const hh = h * 0.5;
   shape.moveTo(-hw + ch, -hh);

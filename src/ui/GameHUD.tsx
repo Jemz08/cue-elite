@@ -61,6 +61,11 @@ function hapticTap(ms: number): void {
   }
 }
 
+/** Apple Fluid Interfaces exact rubber-band boundary curve (§9) */
+function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
+  return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
+}
+
 export const GameHUD: React.FC<GameHUDProps> = ({
   matchState,
   balls,
@@ -90,11 +95,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [spinOpen, setSpinOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [pullPct, setPullPct] = useState(0);
+  const [handlePx, setHandlePx] = useState(0);
+  const [rubberShiftPx, setRubberShiftPx] = useState(0);
+  const [isDraggingPower, setIsDraggingPower] = useState(false);
+
   const powerTrackRef = useRef<HTMLDivElement | null>(null);
   const spinPadRef = useRef<HTMLDivElement | null>(null);
   const pullingPointerId = useRef<number | null>(null);
+  const grabStartYRef = useRef(0);
+  const grabStartPxRef = useRef(0);
+  const lastDetentBucketRef = useRef(0);
   const spinPointerId = useRef<number | null>(null);
-  const crossedCommitRef = useRef(false);
 
   const canShoot =
     (matchState.phase === 'AIMING' || matchState.phase === 'SHOT_PREP') &&
@@ -124,7 +135,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {allCleared ? (
           <span
             className="mini-ball"
-            style={{ background: '#17171A', color: '#F3EFE6', width: 17, height: 17 }}
+            style={{ background: '#17171A', color: '#F6F3EC', width: 17, height: 17 }}
           >
             8
           </span>
@@ -143,38 +154,61 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     );
   };
 
-  const updatePowerFromClientY = (clientY: number) => {
+  // Apple Direct Manipulation (§2) + Rubber-Banding (§9): respects exact grab offset with zero jump!
+  const updatePowerFromPointerY = (clientY: number) => {
     const el = powerTrackRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const raw = (clientY - rect.top) / Math.max(1, rect.height - 36);
-    const clamped = Math.max(0, Math.min(1, raw));
+    const travel = Math.max(1, rect.height - 38);
+    const rawPx = grabStartPxRef.current + (clientY - grabStartYRef.current);
 
-    // One crisp detent haptic when crossing commit threshold (5%)
-    if (clamped >= 0.06 && !crossedCommitRef.current) {
-      crossedCommitRef.current = true;
-      hapticTap(6);
-    } else if (clamped < 0.04) {
-      crossedCommitRef.current = false;
+    let clampedPx = rawPx;
+    let overshoot = 0;
+    if (rawPx < 0) {
+      clampedPx = 0;
+      overshoot = rubberband(rawPx, 48, 0.55);
+    } else if (rawPx > travel) {
+      clampedPx = travel;
+      overshoot = rubberband(rawPx - travel, 48, 0.55);
     }
 
-    setPullPct(clamped);
-    onPullPowerChange(clamped);
+    const pct = clampedPx / travel;
+    // Crisp tactile haptics at 25% / 50% / 75% / 100% power detents
+    const bucket = Math.floor(pct * 4);
+    if (bucket !== lastDetentBucketRef.current && pct >= 0.05) {
+      lastDetentBucketRef.current = bucket;
+      hapticTap(6);
+    }
+
+    setHandlePx(clampedPx);
+    setRubberShiftPx(overshoot);
+    setPullPct(pct);
+    onPullPowerChange(pct);
   };
 
   const handlePowerDown = (e: React.PointerEvent) => {
     if (!canShoot) return;
     e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
     pullingPointerId.current = e.pointerId;
-    crossedCommitRef.current = false;
-    updatePowerFromClientY(e.clientY);
+    grabStartYRef.current = e.clientY;
+    // Respect where the user grabbed: if grabbing handle stay 1:1, else smooth direct grab
+    const rect = el.getBoundingClientRect();
+    const pointerLocalY = e.clientY - rect.top - 19;
+    const travel = Math.max(1, rect.height - 38);
+    const initialPx = Math.max(0, Math.min(travel, pointerLocalY));
+    grabStartPxRef.current = Math.abs(pointerLocalY - handlePx) < 34 ? handlePx : initialPx;
+    lastDetentBucketRef.current = 0;
+    setIsDraggingPower(true);
+    hapticTap(5);
+    updatePowerFromPointerY(e.clientY);
   };
 
   const handlePowerMove = (e: React.PointerEvent) => {
     if (pullingPointerId.current !== e.pointerId) return;
     e.stopPropagation();
-    updatePowerFromClientY(e.clientY);
+    updatePowerFromPointerY(e.clientY);
   };
 
   const handlePowerUp = (e: React.PointerEvent) => {
@@ -182,7 +216,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     e.stopPropagation();
     const committed = pullPct >= 0.05;
     pullingPointerId.current = null;
-    crossedCommitRef.current = false;
+    setIsDraggingPower(false);
+    setHandlePx(0);
+    setRubberShiftPx(0);
     setPullPct(0);
     if (committed) hapticTap(14);
     onReleaseShot();
@@ -210,11 +246,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       ? Math.max(0, Math.min(1, matchState.shotTimer / matchState.maxShotTimer))
       : 1;
 
+  const camIndex = cameraSelection === 'AIM' ? 0 : cameraSelection === 'TOP_VIEW' ? 1 : 2;
+
   return (
     <div className="hud-root">
-      {/* Top Broadcast Match Scoreboard */}
+      {/* Top Translucent Broadcast Capsule */}
       <div className="hud-top">
-        <div className="broadcast-board interactive">
+        <div className="broadcast-capsule interactive">
           <div className={`seat-col ${matchState.activeTurn === 0 ? 'active' : ''}`}>
             <div className="seat-name-row">{matchState.playerNames[0]}</div>
             {matchState.mode === 'practice' ? (
@@ -284,20 +322,26 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       </div>
 
-      {/* Transient Broadcast Callout Ribbon */}
+      {/* Translucent Callout Pill */}
       {callout && !isMatchEnded && (
-        <div key={`${callout.title}-${callout.subtitle ?? ''}`} className={`callout-ribbon ${callout.tone}`}>
+        <div
+          key={`${callout.title}-${callout.subtitle ?? ''}`}
+          className={`callout-ribbon ${callout.tone}`}
+        >
           <div className="callout-title">{callout.title}</div>
           {callout.subtitle && <div className="callout-sub">{callout.subtitle}</div>}
         </div>
       )}
 
-      {/* Right-Edge Machined Cue-Power Gauge */}
+      {/* Right-Edge Fluid 1:1 Cue-Power Gauge with Apple Rubber-Banding */}
       {canShoot && !isFreeView && !paused && !isMatchEnded && (
         <div className="power-gauge-wrap interactive">
           <div
             ref={powerTrackRef}
             className="power-gauge"
+            style={{
+              transform: rubberShiftPx !== 0 ? `translateY(${rubberShiftPx * 0.35}px)` : undefined,
+            }}
             onPointerDown={handlePowerDown}
             onPointerMove={handlePowerMove}
             onPointerUp={handlePowerUp}
@@ -311,8 +355,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ))}
             </div>
             <div
-              className="power-cue-handle mono"
-              style={{ top: `calc(${pullPct * 100}% - ${pullPct * 36}px)` }}
+              className={`power-cue-handle mono ${isDraggingPower ? '' : 'settling'}`}
+              style={{ transform: `translateY(${handlePx}px)` }}
             >
               {pullPct > 0.04 ? `${Math.round(pullPct * 100)}` : 'CUE'}
             </div>
@@ -323,14 +367,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Free View Indicator Bar */}
+      {/* Free View Pill */}
       {canShoot && isFreeView && !paused && !isMatchEnded && (
         <div className="surface-bar free-view-hint interactive">
           <Compass size={15} strokeWidth={1.6} style={{ color: 'var(--accent)' }} />
           <span>Free view · drag to orbit · pinch to zoom</span>
           <button
             className="btn btn-primary btn-sm"
-            style={{ minHeight: 28, padding: '0 10px' }}
+            style={{ minHeight: 28, padding: '0 12px', borderRadius: 999 }}
             onClick={() => onSelectCameraMode('AIM')}
           >
             Aim
@@ -338,7 +382,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Ball-in-Hand Confirmation Bar */}
+      {/* Ball-in-Hand Confirmation Pill */}
       {isBallInHand && !paused && (
         <div className="surface-bar bih-bar interactive">
           <Hand size={15} strokeWidth={1.6} style={{ color: 'var(--accent)' }} />
@@ -347,14 +391,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ? 'Place cue ball behind head string'
               : 'Place cue ball anywhere on table'}
           </span>
-          <button className="btn btn-primary btn-sm" onClick={onConfirmPlacement}>
+          <button
+            className="btn btn-primary btn-sm"
+            style={{ borderRadius: 999 }}
+            onClick={onConfirmPlacement}
+          >
             <Check size={14} strokeWidth={2} />
             Confirm
           </button>
         </div>
       )}
 
-      {/* Cue Ball English Popover (Spatial origin: bottom left trigger) */}
+      {/* Materializing Cue-Ball Spin Popover (transform-origin: bottom left) */}
       {spinOpen && canShoot && !paused && (
         <div className="panel spin-popover interactive">
           <div
@@ -365,12 +413,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               justifyContent: 'space-between',
             }}
           >
-            <span className="display" style={{ fontSize: 15, fontWeight: 600 }}>
+            <span className="display" style={{ fontSize: 16, fontWeight: 600 }}>
               CUE BALL SPIN
             </span>
             <button
               className="btn btn-ghost btn-sm"
-              style={{ minHeight: 26, padding: '0 8px', fontSize: 11 }}
+              style={{ minHeight: 26, padding: '0 10px', fontSize: 11, borderRadius: 999 }}
               onClick={() => onSpinChange({ side: 0, top: 0 })}
             >
               Center
@@ -431,7 +479,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Bottom Aligned Control Strip */}
+      {/* Bottom Controls Strip with Apple Sliding Pill Segmented Control */}
       <div className="hud-bottom">
         <div className="hud-controls-left interactive">
           <button
@@ -451,7 +499,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           <button
             className={`btn btn-sm ${fineAim ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ minHeight: 38 }}
+            style={{ minHeight: 40, borderRadius: 999, padding: '0 14px' }}
             onClick={() => {
               hapticTap(6);
               onToggleFineAim();
@@ -461,33 +509,46 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             Fine
           </button>
 
+          {/* Apple Sliding Segmented Pill: Aim | Top | Free */}
           <div className="cam-segment" role="group" aria-label="Camera views">
+            <div
+              className="cam-seg-thumb"
+              style={{ transform: `translateX(${camIndex * 64}px)` }}
+            />
             <button
               className={`cam-seg-btn ${cameraSelection === 'AIM' ? 'active' : ''}`}
-              onClick={() => onSelectCameraMode('AIM')}
+              onClick={() => {
+                hapticTap(5);
+                onSelectCameraMode('AIM');
+              }}
             >
-              <Camera size={14} strokeWidth={1.6} />
+              <Camera size={13} strokeWidth={1.7} />
               Aim
             </button>
             <button
               className={`cam-seg-btn ${cameraSelection === 'TOP_VIEW' ? 'active' : ''}`}
-              onClick={() => onSelectCameraMode('TOP_VIEW')}
+              onClick={() => {
+                hapticTap(5);
+                onSelectCameraMode('TOP_VIEW');
+              }}
             >
-              <Eye size={14} strokeWidth={1.6} />
+              <Eye size={13} strokeWidth={1.7} />
               Top
             </button>
             <button
               className={`cam-seg-btn ${cameraSelection === 'FREE_VIEW' ? 'active' : ''}`}
-              onClick={() => onSelectCameraMode('FREE_VIEW')}
+              onClick={() => {
+                hapticTap(5);
+                onSelectCameraMode('FREE_VIEW');
+              }}
             >
-              <Compass size={14} strokeWidth={1.6} />
+              <Compass size={13} strokeWidth={1.7} />
               Free
             </button>
           </div>
 
           <button
             className="btn btn-ghost btn-icon"
-            style={{ width: 38, minWidth: 38, height: 38 }}
             onClick={onResetCamera}
             aria-label="Reset camera"
             title="Reset camera"
@@ -498,20 +559,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {matchState.mode === 'practice' && (
           <div className="hud-controls-right interactive">
-            <button className="btn btn-ghost btn-sm" style={{ minHeight: 38 }} onClick={onPracticePlaceBall}>
+            <button
+              className="btn btn-ghost btn-sm"
+              style={{ minHeight: 38, borderRadius: 999 }}
+              onClick={onPracticePlaceBall}
+            >
               <Hand size={14} strokeWidth={1.6} />
               Place Ball
             </button>
             <button
               className="btn btn-ghost btn-sm"
-              style={{ minHeight: 38 }}
+              style={{ minHeight: 38, borderRadius: 999 }}
               onClick={onPracticeRepeat}
               disabled={!canReplay}
             >
               <Undo2 size={14} strokeWidth={1.6} />
               Repeat
             </button>
-            <button className="btn btn-ghost btn-sm" style={{ minHeight: 38 }} onClick={onRematch}>
+            <button
+              className="btn btn-ghost btn-sm"
+              style={{ minHeight: 38, borderRadius: 999 }}
+              onClick={onRematch}
+            >
               <RefreshCw size={14} strokeWidth={1.6} />
               Re-Rack
             </button>
@@ -519,7 +588,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         )}
       </div>
 
-      {/* Pause Overlay */}
+      {/* Pause Modal */}
       {paused && !isMatchEnded && (
         <div className="modal-backdrop interactive">
           <div className="panel modal-card" style={{ maxWidth: 330 }}>
@@ -559,7 +628,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Match Victory / Defeat Result Modal */}
+      {/* Match Victory / Defeat Sheet */}
       {isMatchEnded && (
         <div className="modal-backdrop interactive">
           <div className="panel modal-card" style={{ maxWidth: 410 }}>
@@ -574,7 +643,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 >
                   {matchState.phase === 'VICTORY' ? 'Frame Won' : 'Frame Lost'}
                 </div>
-                <h2 className="modal-title" style={{ fontSize: 28, marginTop: 2 }}>
+                <h2 className="modal-title" style={{ fontSize: 30, marginTop: 2 }}>
                   {matchState.phase === 'VICTORY' ? 'MATCH VICTORY' : 'MATCH DEFEAT'}
                 </h2>
               </div>
@@ -595,9 +664,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <div
                   key={s.label}
                   style={{
-                    background: 'var(--bg-card)',
+                    background: 'var(--mat-card)',
                     padding: '10px 12px',
-                    borderRadius: 6,
+                    borderRadius: 10,
                     border: '1px solid var(--border-hairline)',
                   }}
                 >
@@ -615,9 +684,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '9px 12px',
-                  borderRadius: 6,
-                  background: 'var(--bg-card)',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: 'var(--mat-card)',
                   border: '1px solid var(--border-hairline)',
                   fontSize: 13,
                 }}

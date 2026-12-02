@@ -28,13 +28,15 @@ A modular 3D 8-ball pool game built for Android mobile devices with **Three.js r
 - `src/rules/` — WPA 8-ball rack builder (`RackBuilder.ts`), pure shot rules adjudicator (`EightBallRules.ts`), and authoritative `MatchStateMachine.ts` (multiplayer-ready separation).
 - `src/ai/` — Geometric 4-tier billiards AI (`Beginner`, `Intermediate`, `Advanced`, `Expert`) with ghost-ball targeting, obstruction sweeps, scratch avoidance, 1-rail banks, safety play, and optimal ball-in-hand placement.
 - `src/catalog/` — 6 distinct 3D pool tables (`ROYAL OAK`, `NEON PULSE`, `INFERNO`, `GLACIER`, `PHANTOM`, `CELESTIAL`), independent customization options, and 8 multi-part collectible 3D cues (`DRAGON'S WRATH`, `FROSTBITE`, `VOIDWALKER`, `GOLDEN MONARCH`, `CYBERSTRIKE`, `PHOENIX`, `SOUL REAPER`, `DIAMOND PHANTOM`).
-- `src/render/` — Three.js r187 PBR renderer (`SceneEngine.ts`), procedural textures (`ProceduralTextures.ts`), architectural table builder (`TableBuilder.ts`), sculpted cue builder (`CueBuilder.ts`), phenolic ball renderer (`BallRenderer.ts`), aim visuals (`AimVisuals.ts`), pooled VFX (`EffectsManager.ts`), and frame-rate-independent camera (`CameraController.ts`).
+- `src/render/` — Three.js r187 PBR renderer (`SceneEngine.ts`), procedural textures (`ProceduralTextures.ts`), CAD-exact world-XZ table & integrated 6-pocket builder (`TableBuilder.ts`), sculpted cue builder (`CueBuilder.ts`), phenolic ball renderer (`BallRenderer.ts`), aim visuals (`AimVisuals.ts`), pooled VFX (`EffectsManager.ts`), and frame-rate-independent camera (`CameraController.ts`).
 - `src/input/` — Conflict-free multi-touch controller (`TouchInputController.ts`).
 - `src/audio/` — Procedural Web Audio mixing graph with Master/SFX/Music/Ambience/UI buses and master limiter (`AudioEngine.ts`).
 - `src/save/` & `src/progression/` — Crash-safe versioned JSON save manager with `.bak` recovery (`SaveManager.ts`), XP/levels/upgrades/daily rewards (`ProgressionSystem.ts`), and 8-player Knockout Tournament (`TournamentManager.ts`).
-- `src/ui/` — Event-driven championship UI shell (Main Menu, In-Game HUD, Cue Showroom, Table Studio, Tournament, Profile, Daily Rewards, Settings).
+- `src/ui/` — Translucent dark-obsidian fluid UI shell (`MainMenu.tsx`, `GameHUD.tsx`, `CueShowroom.tsx`, `TableShowroom.tsx`, `Modals.tsx`) with 1:1 rubber-banded Cue Power Gauge, sliding segmented camera control, specular catchlights, and reduced-motion/transparency/contrast accessibility.
 
 ## Verification & Tests
+
+18 automated tests covering physics (collision, spin, CCD, middle-pocket capture), WPA 8-ball rules, AI, save recovery, progression, and 3D table pocket seam/orientation/hole integrity (`tests/table_mesh.test.ts`):
 
 ```bash
 npm run typecheck

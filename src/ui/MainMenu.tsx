@@ -28,22 +28,13 @@ interface MainMenuProps {
   onStartPractice: () => void;
 }
 
-/** Flat machined-brass emblem — two crossed cue tapers framing an 8-ball ring */
+/** Precision machined-brass crest — flat geometric vector */
 const BrandCrest: React.FC = () => (
   <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-    <rect
-      x="1.5"
-      y="1.5"
-      width="25"
-      height="25"
-      rx="5"
-      stroke="#D4AF6A"
-      strokeWidth="1.4"
-      fill="#121316"
-    />
-    <line x1="6" y1="22" x2="22" y2="6" stroke="#D4AF6A" strokeWidth="1.4" strokeLinecap="round" />
-    <circle cx="14" cy="14" r="5.5" fill="#121316" stroke="#F3EFE6" strokeWidth="1.4" />
-    <circle cx="14" cy="14" r="2" fill="#D4AF6A" />
+    <circle cx="14" cy="14" r="12.5" stroke="#D8B572" strokeWidth="1.25" fill="#121418" />
+    <line x1="6.5" y1="21.5" x2="21.5" y2="6.5" stroke="#D8B572" strokeWidth="1.35" strokeLinecap="round" />
+    <circle cx="14" cy="14" r="5" fill="#121418" stroke="#F6F3EC" strokeWidth="1.35" />
+    <circle cx="14" cy="14" r="1.8" fill="#D8B572" />
   </svg>
 );
 
@@ -61,17 +52,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   return (
     <div className="menu-shell">
-      {/* Top Broadcast Masthead — leaves center 75% completely open to the live 3D table */}
+      {/* Top Floating Vibrancy Pills */}
       <header className="masthead interactive">
         <div className="brand-plate">
           <BrandCrest />
           <div>
             <h1 className="brand-wordmark">CUE: ELITE</h1>
-            <div className="brand-caption">8-Ball Championship</div>
+            <div className="brand-caption">Championship 8-Ball</div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <div className="telemetry-bar">
             <button
               className="telemetry-item"
@@ -126,56 +117,58 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
       </header>
 
-      {/* Bottom Architectural Championship Dock */}
-      <nav className="menu-dock interactive" aria-label="Main navigation">
-        <button className="dock-play-cta" onClick={onQuickPlay}>
-          <Play size={17} strokeWidth={2.2} fill="currentColor" />
+      {/* Floating Apple-Style Translucent Command Island — leaves live 3D pool club completely open */}
+      <nav className="command-island interactive" aria-label="Main navigation">
+        <button className="island-play" onClick={onQuickPlay}>
+          <Play size={16} strokeWidth={2.2} fill="currentColor" />
           PLAY MATCH
-          <ChevronRight size={17} strokeWidth={2} />
+          <ChevronRight size={16} strokeWidth={2} />
         </button>
 
-        <div className="dock-modes">
-          <button className="dock-btn" onClick={() => onOpenScreen('MATCH_SETUP')}>
-            <span className="dock-btn-title">
-              <Swords size={15} strokeWidth={1.6} />
+        <span className="v-divider" />
+
+        <div className="island-group">
+          <button className="island-btn" onClick={() => onOpenScreen('MATCH_SETUP')}>
+            <span className="island-btn-title">
+              <Swords size={14} strokeWidth={1.6} />
               AI Match
             </span>
-            <span className="dock-btn-sub">4 skill tiers</span>
+            <span className="island-btn-sub">4 tiers</span>
           </button>
 
-          <button className="dock-btn" onClick={onStartPractice}>
-            <span className="dock-btn-title">
-              <Target size={15} strokeWidth={1.6} />
+          <button className="island-btn" onClick={onStartPractice}>
+            <span className="island-btn-title">
+              <Target size={14} strokeWidth={1.6} />
               Practice
             </span>
-            <span className="dock-btn-sub">Free table &amp; spin</span>
+            <span className="island-btn-sub">Free table</span>
           </button>
 
-          <button className="dock-btn" onClick={() => onOpenScreen('TOURNAMENT')}>
-            <span className="dock-btn-title">
-              <Trophy size={15} strokeWidth={1.6} />
+          <button className="island-btn" onClick={() => onOpenScreen('TOURNAMENT')}>
+            <span className="island-btn-title">
+              <Trophy size={14} strokeWidth={1.6} />
               Tournament
             </span>
-            <span className="dock-btn-sub">8-player bracket</span>
+            <span className="island-btn-sub">8-player</span>
           </button>
 
-          <button className="dock-btn" onClick={() => onOpenScreen('CUES')}>
-            <span className="dock-btn-title">
-              <SlidersHorizontal size={15} strokeWidth={1.6} />
+          <button className="island-btn" onClick={() => onOpenScreen('CUES')}>
+            <span className="island-btn-title">
+              <SlidersHorizontal size={14} strokeWidth={1.6} />
               Cues
             </span>
-            <span className="dock-btn-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span className="island-btn-sub">
               <span className="swatch-chip" style={{ background: equippedCue.accentColor }} />
               {equippedCue.name}
             </span>
           </button>
 
-          <button className="dock-btn" onClick={() => onOpenScreen('TABLES')}>
-            <span className="dock-btn-title">
-              <LayoutGrid size={15} strokeWidth={1.6} />
+          <button className="island-btn" onClick={() => onOpenScreen('TABLES')}>
+            <span className="island-btn-title">
+              <LayoutGrid size={14} strokeWidth={1.6} />
               Tables
             </span>
-            <span className="dock-btn-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span className="island-btn-sub">
               <span className="swatch-pair">
                 <span className="swatch-chip" style={{ background: equippedTable.feltHex }} />
                 <span className="swatch-chip" style={{ background: equippedTable.accentHex }} />
