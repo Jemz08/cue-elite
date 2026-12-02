@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glossy obsidian 8-ball sphere -->
+    <path
+        android:fillColor="#0A0B0F"
+        android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#F5C451" />
+    <!-- Specular crescent highlight -->
+    <path
+        android:fillColor="#33FFFFFF"
+        android:pathData="M41,38 A17,12 -25 0,1 60,34 A14,9 -25 0,0 41,38 Z" />
+    <!-- Ivory center circle -->
+    <path
+        android:fillColor="#FAF6ED"
+        android:pathData="M54,42 A12,12 0 1,0 54,66 A12,12 0 1,0 54,42 Z" />
+    <!-- Crisp geometric '8' inside the ivory circle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,46.2 A3.6,3.6 0 1,0 54,53.4 A3.6,3.6 0 1,0 54,46.2 Z"
+        android:strokeWidth="2.3"
+        android:strokeColor="#0D0F14" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,53.6 A4.3,4.3 0 1,0 54,62.2 A4.3,4.3 0 1,0 54,53.6 Z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#0D0F14" />
+    <!-- Gold imperial 3-point crown crest above ball -->
+    <path
+        android:fillColor="#F5C451"
+        android:pathData="M43,26 L41,19 L49,22.5 L54,16.5 L59,22.5 L67,19 L65,26 Z" />
+</vector>

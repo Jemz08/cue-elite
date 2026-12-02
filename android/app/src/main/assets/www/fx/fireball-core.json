@@ -1,0 +1,22 @@
+{
+ "name": "fireball-core",
+ "cols": 8,
+ "rows": 8,
+ "frames": 64,
+ "cell": 256,
+ "mode": "add",
+ "loop": true,
+ "source": "fireball-core.mp4",
+ "sourceFps": 24.0,
+ "seconds": [
+  0.583,
+  3.833
+ ],
+ "crop": [
+  0,
+  0,
+  960,
+  960
+ ],
+ "naturalDuration": 3.292
+}

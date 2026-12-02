@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appVersionCode = project.hasProperty('versionCode') ? Integer.parseInt(project.property('versionCode').toString()) : 1
+def appVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : '1.0.0'
+
+android {
+    namespace 'com.cueelite.billiards'
+    compileSdk 34
+    buildToolsVersion '34.0.4'
+
+    defaultConfig {
+        applicationId 'com.cueelite.billiards'
+        minSdk 26
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // Keep compressed web/audio/webp assets readable via AssetManager without re-compressing
+        noCompress += ['webp', 'mp3', 'wav', 'js', 'css', 'json', 'webmanifest']
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

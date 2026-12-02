@@ -1,0 +1,22 @@
+{
+ "name": "arcane-burst",
+ "cols": 8,
+ "rows": 8,
+ "frames": 64,
+ "cell": 256,
+ "mode": "add",
+ "loop": false,
+ "source": "arcane-burst.mp4",
+ "sourceFps": 24.0,
+ "seconds": [
+  0.0,
+  3.583
+ ],
+ "crop": [
+  0,
+  0,
+  960,
+  960
+ ],
+ "naturalDuration": 3.625
+}

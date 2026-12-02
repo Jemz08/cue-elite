@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CueElite" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/cue_obsidian</item>
+        <item name="android:statusBarColor">@color/cue_obsidian</item>
+        <item name="android:navigationBarColor">@color/cue_obsidian</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <color name="cue_obsidian">#0B0C0E</color>
+</resources>

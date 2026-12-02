@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
-import { Award, Check, Coins, Gift, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import {
+  Award,
+  Check,
+  Coins,
+  Download,
+  ExternalLink,
+  Gift,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Trophy,
+  X,
+} from 'lucide-react';
 import type { AIDifficulty, QualityPreset, SaveData, TournamentState } from '../core/types';
 import {
   canClaimDailyReward,
@@ -7,6 +19,10 @@ import {
   xpRequiredForLevel,
 } from '../progression/ProgressionSystem';
 import { getActivePlayerTournamentMatch } from '../progression/TournamentManager';
+import {
+  formatBytesCompact,
+  type LiveUpdateManifest,
+} from '../updater/LiveUpdateBridge';
 
 /* ============================================================================
    1. AI MATCH SETUP MODAL
@@ -434,6 +450,10 @@ interface SettingsModalProps {
   onClose: () => void;
   onUpdateSave: (updater: (prev: SaveData) => SaveData) => void;
   onResetProgress: () => void;
+  bundleVersion?: string;
+  updateStatusText?: string | null;
+  isNativeApp?: boolean;
+  onCheckLiveUpdates?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -441,6 +461,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onUpdateSave,
   onResetProgress,
+  bundleVersion,
+  updateStatusText,
+  isNativeApp,
+  onCheckLiveUpdates,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -639,6 +663,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="brass-rule" />
 
+        {/* Live Resource Updates (Android APK OTA) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
+            Live Resource Updates
+          </div>
+          <div className="field-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                Bundle <span className="mono">{bundleVersion ?? 'web-live'}</span>
+              </span>
+              {updateStatusText && (
+                <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{updateStatusText}</span>
+              )}
+            </div>
+            {isNativeApp && onCheckLiveUpdates ? (
+              <button className="btn btn-secondary btn-sm" onClick={onCheckLiveUpdates}>
+                <RefreshCw size={13} strokeWidth={1.8} />
+                Check Updates
+              </button>
+            ) : (
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Android APK OTA
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="brass-rule" />
+
         <div className="field-row">
           <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Local Save Data</span>
           {!confirmReset ? (
@@ -667,6 +720,182 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   6. LIVE RESOURCE DOWNLOAD PROMPT MODAL (Android OTA Hot-Updater)
+   ============================================================================ */
+export interface LiveUpdateModalProps {
+  currentVersion: string;
+  manifest: LiveUpdateManifest;
+  phase: 'prompt' | 'downloading' | 'verifying' | 'extracting' | 'ready' | 'error';
+  progressPct: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  errorMessage: string | null;
+  onDownload: () => void;
+  onApplyReload: () => void;
+  onOpenApk?: () => void;
+  onDismiss: () => void;
+}
+
+export const LiveUpdateModal: React.FC<LiveUpdateModalProps> = ({
+  currentVersion,
+  manifest,
+  phase,
+  progressPct,
+  downloadedBytes,
+  totalBytes,
+  errorMessage,
+  onDownload,
+  onApplyReload,
+  onOpenApk,
+  onDismiss,
+}) => {
+  const isBusy = phase === 'downloading' || phase === 'verifying' || phase === 'extracting';
+  const clampedPct = Math.max(0, Math.min(100, Math.round(progressPct)));
+  const stageLabel =
+    phase === 'downloading'
+      ? `Downloading resources · ${clampedPct}% (${formatBytesCompact(downloadedBytes)} / ${formatBytesCompact(
+          totalBytes || manifest.zipSizeBytes
+        )})`
+      : phase === 'verifying'
+        ? 'Verifying SHA-256 checksum...'
+        : phase === 'extracting'
+          ? 'Installing live game resources...'
+          : phase === 'ready'
+            ? 'Resources updated — ready to launch!'
+            : null;
+
+  return (
+    <div className="modal-backdrop interactive" style={{ zIndex: 90 }}>
+      <div className="panel modal-card" style={{ maxWidth: 440 }}>
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Download size={18} strokeWidth={1.8} style={{ color: 'var(--accent)' }} />
+            <h2 className="modal-title">Live Resource Update</h2>
+          </div>
+          {!isBusy && (
+            <button className="btn btn-ghost btn-icon" onClick={onDismiss} aria-label="Dismiss">
+              <X size={18} strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
+        <div className="brass-rule" />
+
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.48 }}>
+          A fresh update for <strong style={{ color: 'var(--text-primary)' }}>CUE: ELITE</strong> is
+          ready to download — new cues, visuals, and fixes apply immediately without reinstalling
+          the APK.
+        </p>
+
+        <div
+          className="panel"
+          style={{
+            padding: '10px 12px',
+            background: 'var(--bg-card)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-muted)' }}>Version</span>
+            <span className="mono" style={{ color: 'var(--accent)' }}>
+              {currentVersion} → {manifest.version}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-muted)' }}>Resource Pack Size</span>
+            <span className="mono">{formatBytesCompact(manifest.zipSizeBytes)}</span>
+          </div>
+          {manifest.commitMessage && (
+            <div
+              style={{
+                fontSize: 12,
+                color: 'var(--text-secondary)',
+                borderTop: '1px solid rgba(255,255,255,0.08)',
+                paddingTop: 6,
+                marginTop: 2,
+              }}
+            >
+              {manifest.commitMessage}
+            </div>
+          )}
+        </div>
+
+        {(isBusy || phase === 'ready') && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div
+              style={{
+                width: '100%',
+                height: 8,
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.1)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${phase === 'ready' ? 100 : Math.max(4, clampedPct)}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: 'linear-gradient(90deg, #d8b572, #ffe399)',
+                  transition: 'width 160ms ease-out',
+                }}
+              />
+            </div>
+            {stageLabel && (
+              <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                {stageLabel}
+              </div>
+            )}
+          </div>
+        )}
+
+        {phase === 'error' && errorMessage && (
+          <div style={{ fontSize: 12, color: 'var(--negative)' }}>{errorMessage}</div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          {phase === 'ready' ? (
+            <button className="btn btn-primary" style={{ flex: 1 }} onClick={onApplyReload}>
+              <RefreshCw size={15} strokeWidth={1.8} />
+              Reload Into Update
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                disabled={isBusy}
+                onClick={onDownload}
+              >
+                <Download size={15} strokeWidth={1.8} />
+                {isBusy ? 'Updating...' : phase === 'error' ? 'Retry Download' : 'Download Now'}
+              </button>
+              {!isBusy && (
+                <button className="btn btn-secondary" onClick={onDismiss}>
+                  Later
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {!isBusy && manifest.apkUrl && onOpenApk && (
+          <button
+            className="btn btn-ghost btn-sm"
+            style={{ alignSelf: 'center', fontSize: 11, color: 'var(--text-muted)' }}
+            onClick={onOpenApk}
+          >
+            <ExternalLink size={12} strokeWidth={1.6} />
+            Or download full updated APK
+          </button>
+        )}
       </div>
     </div>
   );

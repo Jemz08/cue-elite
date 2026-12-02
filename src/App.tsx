@@ -35,12 +35,23 @@ import { GameHUD, type PlayCameraSelection } from './ui/GameHUD';
 import { MainMenu } from './ui/MainMenu';
 import {
   DailyRewardsModal,
+  LiveUpdateModal,
   MatchSetupModal,
   ProfileModal,
   SettingsModal,
   TournamentModal,
 } from './ui/Modals';
 import { TableShowroom } from './ui/TableShowroom';
+import {
+  applyLiveUpdateAndReload,
+  getInstalledBundleVersion,
+  isNativeAndroidApp,
+  openExternalApkDownload,
+  requestLiveUpdateCheck,
+  startLiveResourceDownload,
+  subscribeLiveUpdateEvents,
+  type LiveUpdateManifest,
+} from './updater/LiveUpdateBridge';
 
 const saveManager = new SaveManager();
 
@@ -102,6 +113,90 @@ export const App: React.FC = () => {
     tone: 'neutral' | 'positive' | 'foul';
   } | null>(null);
   const calloutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Native Android OTA Live Resource Update state
+  const nativeApp = isNativeAndroidApp();
+  const [bundleVersion, setBundleVersion] = useState<string>(() => getInstalledBundleVersion());
+  const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
+  const [updatePrompt, setUpdatePrompt] = useState<{
+    currentVersion: string;
+    manifest: LiveUpdateManifest;
+    phase: 'prompt' | 'downloading' | 'verifying' | 'extracting' | 'ready' | 'error';
+    progressPct: number;
+    downloadedBytes: number;
+    totalBytes: number;
+    errorMessage: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!nativeApp) return;
+    const unsub = subscribeLiveUpdateEvents((ev) => {
+      if (ev.type === 'checking') {
+        setUpdateStatusText('Checking GitHub for live updates...');
+      } else if (ev.type === 'up_to_date') {
+        setBundleVersion(ev.currentVersion);
+        setUpdateStatusText('Up to date');
+      } else if (ev.type === 'available') {
+        setBundleVersion(ev.currentVersion);
+        setUpdateStatusText(`Update ${ev.manifest.version} available`);
+        setUpdatePrompt({
+          currentVersion: ev.currentVersion,
+          manifest: ev.manifest,
+          phase: 'prompt',
+          progressPct: 0,
+          downloadedBytes: 0,
+          totalBytes: ev.manifest.zipSizeBytes,
+          errorMessage: null,
+        });
+      } else if (ev.type === 'progress') {
+        setUpdatePrompt((prev) =>
+          prev
+            ? {
+                ...prev,
+                phase: ev.stage,
+                progressPct: ev.percent,
+                downloadedBytes: ev.downloadedBytes,
+                totalBytes: ev.totalBytes,
+              }
+            : prev
+        );
+      } else if (ev.type === 'ready') {
+        setBundleVersion(ev.version);
+        setUpdateStatusText(`Installed ${ev.version} — reload ready`);
+        setUpdatePrompt((prev) =>
+          prev
+            ? {
+                ...prev,
+                phase: 'ready',
+                progressPct: 100,
+                errorMessage: null,
+              }
+            : prev
+        );
+      } else if (ev.type === 'error') {
+        setUpdateStatusText(ev.message);
+        setUpdatePrompt((prev) =>
+          prev
+            ? {
+                ...prev,
+                phase: 'error',
+                errorMessage: ev.message,
+              }
+            : prev
+        );
+      }
+    });
+
+    // Silently check for fresh GitHub live resources shortly after 3D engine boots
+    const checkTimer = setTimeout(() => {
+      requestLiveUpdateCheck();
+    }, 1600);
+
+    return () => {
+      clearTimeout(checkTimer);
+      unsub();
+    };
+  }, [nativeApp]);
 
   const commitSave = useCallback((updater: (prev: SaveData) => SaveData) => {
     setSave((prev) => {
@@ -578,6 +673,35 @@ export const App: React.FC = () => {
               const fresh = saveManager.reset();
               setSave(fresh);
             }}
+            bundleVersion={bundleVersion}
+            updateStatusText={updateStatusText}
+            isNativeApp={nativeApp}
+            onCheckLiveUpdates={() => requestLiveUpdateCheck()}
+          />
+        )}
+
+        {updatePrompt && (
+          <LiveUpdateModal
+            currentVersion={updatePrompt.currentVersion}
+            manifest={updatePrompt.manifest}
+            phase={updatePrompt.phase}
+            progressPct={updatePrompt.progressPct}
+            downloadedBytes={updatePrompt.downloadedBytes}
+            totalBytes={updatePrompt.totalBytes}
+            errorMessage={updatePrompt.errorMessage}
+            onDownload={() => {
+              setUpdatePrompt((prev) =>
+                prev ? { ...prev, phase: 'downloading', progressPct: 2, errorMessage: null } : prev
+              );
+              startLiveResourceDownload(updatePrompt.manifest);
+            }}
+            onApplyReload={() => applyLiveUpdateAndReload()}
+            onOpenApk={
+              updatePrompt.manifest.apkUrl
+                ? () => openExternalApkDownload(updatePrompt.manifest.apkUrl!)
+                : undefined
+            }
+            onDismiss={() => setUpdatePrompt(null)}
           />
         )}
       </div>
