@@ -608,6 +608,13 @@ export class SceneEngine {
     this.aimAngle += deltaRadians * sens;
   }
 
+  /** Micro-precision aim rotation driven 1:1 by the bottom machined Aim Wheel */
+  rotateAimWheel(deltaRadians: number): void {
+    if (!this.match.canHumanShoot() || this.isReplaying) return;
+    const sens = this.saveSnapshot.controls.aimSensitivity * (this.fineAim ? 0.35 : 1.0);
+    this.aimAngle += deltaRadians * sens;
+  }
+
   setFineAim(enabled: boolean): void {
     this.fineAim = enabled;
   }

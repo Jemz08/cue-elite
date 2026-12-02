@@ -182,19 +182,19 @@ export class CameraController {
         context.cuePos.z + dirZ * 0.55
       );
     } else if (this.mode === 'TOP_VIEW') {
-      // Exact broadcast overhead Top View framed cleanly between top scoreboard, left power bar, and right ball rail!
+      // Exact broadcast overhead Top View framed cleanly between top scoreboard, left power bar, right ball rail & bottom aim wheel!
       const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
       const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
-      // Leave clean breathing room on left/right (power slider + ball return rack) & top (scoreboard bar)
+      // Leave clean breathing room on left/right (power slider + ball return rack), top (scoreboard), and bottom (aim wheel)
       const neededHeightX = 1.72 / Math.tan(hFovRad / 2);
-      const neededHeightZ = 1.04 / Math.tan(vFovRad / 2);
+      const neededHeightZ = 1.12 / Math.tan(vFovRad / 2);
       const fitHeight = Math.max(neededHeightX, neededHeightZ) * 1.06;
       const zoomScale = 0.84 + this.zoomLevel * 0.36;
-      const height = Math.max(1.82, fitHeight * zoomScale);
+      const height = Math.max(1.88, fitHeight * zoomScale);
 
-      // Shift look target slightly toward -Z so the table sits comfortably below the top broadcast header!
-      this.targetPos.set(0, height, -0.055);
-      this.targetLook.set(0, 0, -0.075);
+      // Center table comfortably between top header and bottom aim wheel
+      this.targetPos.set(0, height, -0.024);
+      this.targetLook.set(0, 0, -0.036);
     } else if (this.mode === 'FREE_VIEW') {
       // 360° Free Orbit Camera centered gently between cue ball and table center for complete tactical inspection
       const pivotX = context.cuePos.x * 0.35;

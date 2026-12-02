@@ -1473,10 +1473,10 @@ body,
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 56%, #050a14 0%, #0d1629 72%, #1d2b44 100%);
+  background: radial-gradient(circle at 50% 56%, #040811 0%, #0c1424 72%, #1d2b44 100%);
   border: 1.5px solid #354769;
   box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.9),
+    inset 0 2px 4px rgba(0, 0, 0, 0.92),
     0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
@@ -1484,55 +1484,29 @@ body,
   flex-shrink: 0;
 }
 
-.arena-ball-well.practice-lit {
-  background: radial-gradient(circle at 35% 32%, #86efac 0%, #22c55e 58%, #15803d 100%);
-  border-color: #bbf7d0;
-}
-
-/* Glossy 3D Mini Billiard Balls (for Top Ball Wells & Right Return Rail Rack) */
-.arena-ball-chip {
-  position: relative;
-  border-radius: 50%;
+.arena-well-ball {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  transition: transform 200ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.arena-well-ball.eight-ready {
+  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.72));
+}
+
+.real-ball-svg {
+  display: block;
   flex-shrink: 0;
-  box-shadow:
-    inset -2.5px -3px 4px rgba(0, 0, 0, 0.55),
-    inset 2px 2px 4px rgba(255, 255, 255, 0.45),
-    0 1.5px 3px rgba(0, 0, 0, 0.65);
+  filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.74));
+  transition: opacity 200ms var(--ease-out), filter 200ms var(--ease-out);
 }
 
-.arena-ball-chip.stripe::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    #f8f6f0 0%,
-    #f8f6f0 24%,
-    transparent 24%,
-    transparent 76%,
-    #f8f6f0 76%,
-    #f8f6f0 100%
-  );
-}
-
-.arena-ball-number {
-  position: relative;
-  z-index: 1;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #f8f6f0;
-  color: #111827;
-  font-size: 6.5px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
+.real-ball-svg.dimmed {
+  opacity: 0.44;
+  filter: saturate(0.72) drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
 }
 
 /* Square Avatar Frame with Live Turn-Timer Border */
@@ -1678,17 +1652,25 @@ body,
 
 .arena-power-shell {
   width: 40px;
-  height: min(236px, 53vh);
+  height: min(244px, 55vh);
   padding: 4px;
   border-radius: 10px;
-  background: linear-gradient(180deg, #94a3b8 0%, #475569 50%, #1e293b 100%);
-  border: 1.5px solid #090f1c;
+  background: linear-gradient(180deg, #6b7285 0%, #484e5e 42%, #2c313f 100%);
+  border: 1.5px solid #12151e;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.55),
-    0 8px 20px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 8px 22px rgba(0, 0, 0, 0.62);
   touch-action: none;
   cursor: ns-resize;
-  transition: transform 180ms var(--ease-out);
+  transition: transform 180ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.arena-power-shell.pulling {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 0 14px rgba(250, 204, 21, 0.28),
+    0 8px 22px rgba(0, 0, 0, 0.66);
 }
 
 .arena-power-slot {
@@ -1696,32 +1678,40 @@ body,
   width: 100%;
   height: 100%;
   border-radius: 6px;
-  background: #0d1322;
-  border: 1px solid #070b14;
+  background: #0d0c10;
+  border: 1.5px solid #08090e;
   overflow: hidden;
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.92);
 }
 
-.arena-power-gradient {
+/* Base dark warm-olive -> burnt-amber -> deep-crimson recessed chamber (Attachment #2 resting look) */
+.arena-power-chamber-base {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to bottom,
-    #fde047 0%,
-    #facc15 24%,
-    #fb923c 52%,
-    #ea580c 78%,
-    #dc2626 100%
+    #453f16 0%,
+    #4a3312 28%,
+    #4a2110 56%,
+    #451310 82%,
+    #380b0b 100%
   );
   pointer-events: none;
 }
 
-/* Composite-only mask gently dims un-pulled gauge portion while keeping color scale legible */
-.arena-power-mask {
+/* Vibrant illuminated power meter exposed right above the retreating full-length cue tip */
+.arena-power-lit {
   position: absolute;
   inset: 0;
-  background: rgba(8, 13, 24, 0.34);
-  transform-origin: bottom;
+  background: linear-gradient(
+    to bottom,
+    #fef08a 0%,
+    #facc15 22%,
+    #fb923c 50%,
+    #ea580c 76%,
+    #dc2626 100%
+  );
+  transform-origin: top;
   will-change: transform;
   pointer-events: none;
 }
@@ -1733,68 +1723,37 @@ body,
   flex-direction: column;
   justify-content: space-evenly;
   pointer-events: none;
+  z-index: 1;
 }
 
 .arena-power-tick {
   width: 100%;
   height: 1.5px;
-  background: rgba(10, 15, 26, 0.55);
+  background: rgba(6, 8, 14, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Miniature 3D Cue Stick Sliding Handle inside the Left Power Slot */
-.arena-mini-cue {
+/* Full-Length Tapered 3D Pool Cue Stick filling entire shooting bar slot */
+.arena-full-cue {
   position: absolute;
-  left: 50%;
-  top: 0;
-  width: 13px;
-  height: 68px;
-  margin-left: -6.5px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  border-radius: 6px 6px 3px 3px;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
+  left: 3px;
+  right: 3px;
+  top: 2px;
+  height: calc(100% - 2px);
+  z-index: 2;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.78));
   will-change: transform;
   pointer-events: none;
 }
 
-.arena-mini-cue.settling {
-  transition: transform 260ms var(--ease-spring);
+.arena-full-cue.settling {
+  transition: transform 160ms var(--ease-spring);
 }
 
-.mini-cue-tip {
-  width: 9px;
-  height: 5px;
-  border-radius: 4px 4px 1px 1px;
-  background: #1d4ed8;
-  border: 1px solid #0f172a;
-}
-
-.mini-cue-ferrule {
-  width: 9.5px;
-  height: 6px;
-  background: #f8fafc;
-}
-
-.mini-cue-shaft {
-  width: 10px;
-  height: 22px;
-  background: linear-gradient(90deg, #e7c996 0%, #fff2d6 45%, #c99d62 100%);
-}
-
-.mini-cue-collar {
-  width: 12px;
-  height: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.5);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.5);
-}
-
-.mini-cue-butt {
-  width: 12px;
-  flex: 1;
-  border-radius: 0 0 3px 3px;
-  border: 1px solid rgba(0, 0, 0, 0.55);
-  border-top: none;
+.arena-full-cue-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .arena-fine-btn {
@@ -1917,13 +1876,58 @@ body,
   position: absolute;
   left: 14px;
   right: 6px;
-  top: 24px;
-  bottom: 8px;
+  top: 22px;
+  bottom: 7px;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: 2.5px;
+  gap: 0px;
   overflow: hidden;
+}
+
+/* Each newly pocketed ball physically rolls down the chrome chute spinning and bounces onto the stack */
+.arena-rail-ball-roll {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+  animation: ballRailRollIn var(--roll-dur, 580ms) cubic-bezier(0.32, 0.0, 0.68, 0.92) both;
+}
+
+@keyframes ballRailRollIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-11px, var(--roll-from-y, -180px), 0) rotate(var(--roll-from-rot, -960deg))
+      scale(0.88);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(0, calc(var(--roll-from-y, -180px) * 0.86), 0)
+      rotate(calc(var(--roll-from-rot, -960deg) * 0.86)) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(0, 0px, 0) rotate(0deg) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(0, -4.5px, 0) rotate(-16deg) scale(1);
+  }
+  92% {
+    opacity: 1;
+    transform: translate3d(0, 0px, 0) rotate(0deg) scale(1);
+  }
+  96% {
+    opacity: 1;
+    transform: translate3d(0, -1.4px, 0) rotate(-5deg) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0px, 0) rotate(0deg) scale(1);
+  }
 }
 
 /* Top-Right Anchored Spin Popover & Quick Cue Drawer */
@@ -2047,39 +2051,121 @@ body,
   color: var(--text-secondary);
 }
 
-/* Bottom Context Strip (Cleanly below table rail, zero felt overlap) */
+/* Bottom Precision Aim Wheel (Matching Ref #1) & Context Strip */
 .hud-arena-bottom {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 26px;
+  min-height: 36px;
+}
+
+.arena-aim-wheel-shell {
+  width: min(272px, 46vw);
+  height: 36px;
+  padding: 3.5px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #6b7285 0%, #484e5e 45%, #2a2f3d 100%);
+  border: 1.5px solid #12151e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.58),
+    0 6px 18px rgba(0, 0, 0, 0.62);
+  touch-action: none;
+  cursor: ew-resize;
+  flex-shrink: 0;
+  transition: box-shadow 140ms var(--ease-out);
+}
+
+.arena-aim-wheel-shell.rolling {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 0 14px rgba(148, 163, 184, 0.32),
+    0 6px 18px rgba(0, 0, 0, 0.66);
+}
+
+.arena-aim-wheel-drum {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 5.5px;
+  border: 1.5px solid #090b10;
+  background: linear-gradient(
+    90deg,
+    #0e1118 0%,
+    #363c4c 14%,
+    #7f869a 30%,
+    #cbd1e2 50%,
+    #7f869a 70%,
+    #363c4c 86%,
+    #0e1118 100%
+  );
+  overflow: hidden;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
+}
+
+.arena-aim-wheel-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 56px);
+  height: 100%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* Cylindrical curved metallic shading & recessed edge vignette over scrolling knurls */
+.arena-aim-wheel-lighting {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(5, 7, 12, 0.94) 0%,
+      rgba(12, 15, 24, 0.58) 14%,
+      rgba(220, 226, 242, 0.16) 50%,
+      rgba(12, 15, 24, 0.58) 86%,
+      rgba(5, 7, 12, 0.94) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.52) 0%,
+      rgba(255, 255, 255, 0.12) 24%,
+      rgba(255, 255, 255, 0.04) 76%,
+      rgba(0, 0, 0, 0.58) 100%
+    );
 }
 
 .arena-context-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 14px;
+  gap: 7px;
+  padding: 5px 12px;
   border-radius: var(--radius-pill);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: #f1f5f9;
   white-space: nowrap;
 }
 
+.arena-break-chip {
+  padding: 4px 10px;
+  font-size: 10.5px;
+}
+
 .arena-practice-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .arena-mini-pill {
-  min-height: 30px;
-  padding: 0 11px;
+  min-height: 28px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .arena-callout {
@@ -2124,12 +2210,24 @@ body,
     height: 44px;
   }
   .arena-ball-well {
-    width: 17px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
+  }
+  .arena-ball-well .real-ball-svg {
+    width: 16px;
+    height: 16px;
   }
   .arena-power-shell {
     width: 36px;
-    height: min(192px, 52vh);
+    height: min(198px, 52vh);
+  }
+  .arena-aim-wheel-shell {
+    width: min(228px, 42vw);
+    height: 30px;
+    padding: 3px;
+  }
+  .hud-arena-bottom {
+    min-height: 30px;
   }
   .hud-right-rail {
     top: calc(52px + var(--safe-top));
@@ -2140,7 +2238,15 @@ body,
   }
   .arena-ball-rail {
     width: 38px;
-    max-height: 190px;
+    max-height: 196px;
+  }
+  .arena-rail-ball-roll {
+    width: 17px;
+    height: 17px;
+  }
+  .arena-rail-ball-roll .real-ball-svg {
+    width: 17px;
+    height: 17px;
   }
 }
 
@@ -2169,8 +2275,12 @@ body,
     gap: 2px;
   }
   .arena-ball-well {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
+  }
+  .arena-ball-well .real-ball-svg {
+    width: 14px;
+    height: 14px;
   }
   .arena-player-info {
     max-width: 120px;
@@ -2182,6 +2292,10 @@ body,
   .arena-pot-badge {
     width: 48px;
     height: 42px;
+  }
+  .arena-aim-wheel-shell {
+    width: min(240px, 66vw);
+    height: 34px;
   }
   .showroom-middle {
     align-items: flex-end;
@@ -2212,9 +2326,12 @@ body,
   .cam-seg-thumb,
   .power-cue-handle,
   .power-cue-handle.settling,
-  .arena-mini-cue,
-  .arena-mini-cue.settling {
+  .arena-full-cue,
+  .arena-full-cue.settling {
     transition-duration: 0ms;
+  }
+  .arena-rail-ball-roll {
+    animation: none;
   }
   @starting-style {
     .command-island,

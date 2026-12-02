@@ -444,6 +444,9 @@ export const App: React.FC = () => {
               setSpin(s);
               engineRef.current?.setSpin(s);
             }}
+            onWheelRotateAim={(deltaRad) => {
+              engineRef.current?.rotateAimWheel(deltaRad);
+            }}
             onToggleFineAim={() => {
               const next = !fineAim;
               setFineAim(next);

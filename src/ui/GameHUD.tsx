@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import { CUES_CATALOG, getCueDef } from '../catalog/CuesCatalog';
-import { BALL_COLORS } from '../core/constants';
 import type {
   AIDifficulty,
   BallGroup,
@@ -27,6 +26,7 @@ import type {
   SpinInput,
 } from '../core/types';
 import type { MatchRewardResult } from '../progression/ProgressionSystem';
+import { RealBallIcon } from './RealBallIcon';
 
 export type PlayCameraSelection = 'AIM' | 'TOP_VIEW' | 'FREE_VIEW';
 
@@ -48,6 +48,7 @@ interface GameHUDProps {
   onPullPowerChange: (power01: number) => void;
   onReleaseShot: () => void;
   onSpinChange: (spin: SpinInput) => void;
+  onWheelRotateAim: (deltaRadians: number) => void;
   onToggleFineAim: () => void;
   onSelectCameraMode: (mode: PlayCameraSelection) => void;
   onQuickEquipCue: (cueId: string) => void;
@@ -64,6 +65,7 @@ interface GameHUDProps {
 
 const SOLID_IDS: BallId[] = [1, 2, 3, 4, 5, 6, 7];
 const STRIPE_IDS: BallId[] = [9, 10, 11, 12, 13, 14, 15];
+const AIM_WHEEL_PITCH_PX = 28;
 
 function hapticTap(ms: number): void {
   try {
@@ -147,18 +149,15 @@ const StarLevelBadge: React.FC<{ level: number; variant: 'player' | 'opponent' }
 
 const CoinStackIcon: React.FC = () => (
   <svg viewBox="0 0 42 28" width="32" height="21" aria-hidden="true" className="arena-coins-svg">
-    {/* Back stack */}
     <ellipse cx="14" cy="21" rx="7.5" ry="3.2" fill="#b4690e" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="14" cy="17.5" rx="7.5" ry="3.2" fill="#eab308" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="14" cy="14" rx="7.5" ry="3.2" fill="#facc15" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="14" cy="10.5" rx="7.5" ry="3.2" fill="#fde047" stroke="#422006" strokeWidth="1.2" />
-    {/* Right tall stack */}
     <ellipse cx="27" cy="21.5" rx="7.5" ry="3.2" fill="#b4690e" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="27" cy="18" rx="7.5" ry="3.2" fill="#d97706" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="27" cy="14.5" rx="7.5" ry="3.2" fill="#eab308" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="27" cy="11" rx="7.5" ry="3.2" fill="#facc15" stroke="#422006" strokeWidth="1.2" />
     <ellipse cx="27" cy="7.5" rx="7.5" ry="3.2" fill="#fef08a" stroke="#422006" strokeWidth="1.2" />
-    {/* Front tilted medallion coin */}
     <circle cx="20.5" cy="18.5" r="6.4" fill="#facc15" stroke="#422006" strokeWidth="1.3" />
     <circle cx="20.5" cy="18.5" r="4.1" fill="none" stroke="#b45309" strokeWidth="1" />
   </svg>
@@ -166,19 +165,16 @@ const CoinStackIcon: React.FC = () => (
 
 const CrossedCuesIcon: React.FC = () => (
   <svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
-    {/* Left cue */}
     <g transform="rotate(-38 18 18)">
       <rect x="16.2" y="3" width="3.6" height="30" rx="1.6" fill="#f5e6c8" stroke="#0c192c" strokeWidth="1.1" />
       <rect x="16.2" y="18" width="3.6" height="15" rx="1.4" fill="#7c2d12" />
       <rect x="16.2" y="3" width="3.6" height="3.2" rx="1" fill="#38bdf8" />
     </g>
-    {/* Center cue */}
     <g transform="rotate(-12 18 18)">
       <rect x="16.2" y="3" width="3.6" height="30" rx="1.6" fill="#fef3c7" stroke="#0c192c" strokeWidth="1.1" />
       <rect x="16.2" y="17" width="3.6" height="16" rx="1.4" fill="#1e293b" />
       <rect x="16.2" y="3" width="3.6" height="3.2" rx="1" fill="#f59e0b" />
     </g>
-    {/* Right cue */}
     <g transform="rotate(24 18 18)">
       <rect x="16.2" y="3" width="3.6" height="30" rx="1.6" fill="#fde68a" stroke="#0c192c" strokeWidth="1.1" />
       <rect x="16.2" y="19" width="3.6" height="14" rx="1.4" fill="#b91c1c" />
@@ -187,27 +183,152 @@ const CrossedCuesIcon: React.FC = () => (
   </svg>
 );
 
-const RealisticMiniBall: React.FC<{
-  id: BallId;
-  size?: number;
-  dimmed?: boolean;
-}> = ({ id, size = 18, dimmed = false }) => {
-  const spec = BALL_COLORS[id];
-  const isStripe = spec.stripe;
+/**
+ * Full-length 3D tapered pool cue stick spanning the entire shooting bar track
+ * (matching reference hardware: rounded ivory tip, glossy black-silver ferrule band,
+ * smoothly tapered cylindrical wood shaft, decorative collar ring, and equipped cue butt).
+ */
+const FullCueStickSVG: React.FC<{
+  accentColor: string;
+  primaryColor: string;
+}> = React.memo(({ accentColor, primaryColor }) => {
+  const uid = useId().replace(/:/g, '');
+  const shaftId = `cue-shaft-${uid}`;
+  const tipId = `cue-tip-${uid}`;
+  const bandId = `cue-band-${uid}`;
+  const buttShadeId = `cue-butt-shade-${uid}`;
+
   return (
-    <span
-      className={`arena-ball-chip ${isStripe ? 'stripe' : ''} ${dimmed ? 'dimmed' : ''}`}
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: spec.primary,
-      }}
-      title={`Ball ${id}`}
+    <svg
+      viewBox="0 0 26 260"
+      preserveAspectRatio="none"
+      className="arena-full-cue-svg"
+      aria-hidden="true"
     >
-      <span className="arena-ball-number">{id}</span>
-    </span>
+      <defs>
+        {/* Cylindrical 3D maple wood shaft sheen */}
+        <linearGradient id={shaftId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#8d5321" />
+          <stop offset="22%" stopColor="#e5a75f" />
+          <stop offset="44%" stopColor="#fff0cb" />
+          <stop offset="66%" stopColor="#df9f57" />
+          <stop offset="88%" stopColor="#a36027" />
+          <stop offset="100%" stopColor="#6b3b14" />
+        </linearGradient>
+
+        {/* Rounded glossy ivory cue tip */}
+        <linearGradient id={tipId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#9ea5b3" />
+          <stop offset="35%" stopColor="#ffffff" />
+          <stop offset="68%" stopColor="#e2e8f0" />
+          <stop offset="100%" stopColor="#7c8596" />
+        </linearGradient>
+
+        {/* Glossy obsidian + chrome ferrule neck band */}
+        <linearGradient id={bandId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#090c12" />
+          <stop offset="32%" stopColor="#475569" />
+          <stop offset="48%" stopColor="#e2e8f0" />
+          <stop offset="64%" stopColor="#1e293b" />
+          <stop offset="100%" stopColor="#06080c" />
+        </linearGradient>
+
+        {/* Cylindrical highlight overlay over equipped cue butt sleeve */}
+        <linearGradient id={buttShadeId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="rgba(0,0,0,0.48)" />
+          <stop offset="30%" stopColor="rgba(255,255,255,0.22)" />
+          <stop offset="48%" stopColor="rgba(255,255,255,0.38)" />
+          <stop offset="72%" stopColor="rgba(0,0,0,0.16)" />
+          <stop offset="100%" stopColor="rgba(0,0,0,0.58)" />
+        </linearGradient>
+      </defs>
+
+      {/* Top rounded leather/ivory strike tip */}
+      <path
+        d="M 8.6 10.5 L 8.6 5.2 Q 8.6 2.2 13 2.2 Q 17.4 2.2 17.4 5.2 L 17.4 10.5 Z"
+        fill={`url(#${tipId})`}
+      />
+      {/* Subtle blue chalk dome cap */}
+      <path
+        d="M 9.3 4.8 Q 13 1.4 16.7 4.8 L 16.4 5.6 Q 13 4.3 9.6 5.6 Z"
+        fill="#3b82f6"
+        opacity="0.72"
+      />
+
+      {/* Glossy dark metallic ferrule band (matching Attachment #2) */}
+      <polygon points="8.5,10.5 17.5,10.5 17.8,21.5 8.2,21.5" fill={`url(#${bandId})`} />
+      <line x1="8.4" y1="10.8" x2="17.6" y2="10.8" stroke="rgba(255,255,255,0.55)" strokeWidth="0.7" />
+      <line x1="8.2" y1="21.3" x2="17.8" y2="21.3" stroke="rgba(0,0,0,0.65)" strokeWidth="0.8" />
+
+      {/* Full-length smoothly tapered 3D maple cue shaft */}
+      <polygon points="8.2,21.5 17.8,21.5 20.6,184 5.4,184" fill={`url(#${shaftId})`} />
+
+      {/* Decorative metallic joint ring matching equipped cue */}
+      <polygon points="5.4,184 20.6,184 20.8,191 5.2,191" fill={accentColor} />
+      <polygon points="5.4,184 20.6,184 20.8,191 5.2,191" fill={`url(#${buttShadeId})`} />
+
+      {/* Equipped cue wrap & lower butt sleeve continuing to bottom of slot */}
+      <polygon points="5.2,191 20.8,191 22.0,258 4.0,258" fill={primaryColor} />
+      <polygon points="5.2,191 20.8,191 22.0,258 4.0,258" fill={`url(#${buttShadeId})`} />
+
+      {/* Specular lengthwise gloss streak along full tapered cue */}
+      <line
+        x1="11.6"
+        y1="11"
+        x2="10.2"
+        y2="256"
+        stroke="rgba(255,255,255,0.28)"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
   );
-};
+});
+FullCueStickSVG.displayName = 'FullCueStickSVG';
+
+/**
+ * Repeating machined knurling ridge strip for the cylindrical Aim Wheel
+ * (matching Attachment #1: 1 full-height embossed rib + 5 fine shorter grooves every 28px).
+ */
+const AimWheelKnurlStrip: React.FC<{ offsetPx: number }> = React.memo(({ offsetPx }) => {
+  const uid = useId().replace(/:/g, '');
+  const patId = `knurl-pat-${uid}`;
+  // Wrap cleanly across one pitch so the strip scrolls infinitely with zero seam
+  const wrapped = ((offsetPx % AIM_WHEEL_PITCH_PX) + AIM_WHEEL_PITCH_PX) % AIM_WHEEL_PITCH_PX;
+
+  return (
+    <svg
+      className="arena-aim-wheel-svg"
+      style={{
+        transform: `translate3d(${wrapped - AIM_WHEEL_PITCH_PX}px, 0, 0)`,
+      }}
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern
+          id={patId}
+          width={AIM_WHEEL_PITCH_PX}
+          height="36"
+          patternUnits="userSpaceOnUse"
+        >
+          {/* Major full-height raised machined ridge (highlight + shadow bevel) */}
+          <rect x="0.8" y="3.5" width="1.15" height="29" rx="0.55" fill="rgba(255,255,255,0.72)" />
+          <rect x="2.0" y="3.5" width="1.25" height="29" rx="0.55" fill="rgba(12,16,24,0.68)" />
+
+          {/* 5 fine shorter recessed micro-grooves evenly spaced between major ribs */}
+          {[7.0, 11.2, 15.4, 19.6, 23.8].map((gx) => (
+            <g key={gx}>
+              <rect x={gx} y="8.5" width="0.95" height="19" rx="0.45" fill="rgba(16,20,30,0.48)" />
+              <rect x={gx + 0.95} y="8.5" width="0.7" height="19" rx="0.35" fill="rgba(255,255,255,0.28)" />
+            </g>
+          ))}
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="100%" height="100%" fill={`url(#${patId})`} />
+    </svg>
+  );
+});
+AimWheelKnurlStrip.displayName = 'AimWheelKnurlStrip';
 
 export const GameHUD: React.FC<GameHUDProps> = ({
   matchState,
@@ -227,6 +348,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onPullPowerChange,
   onReleaseShot,
   onSpinChange,
+  onWheelRotateAim,
   onToggleFineAim,
   onSelectCameraMode,
   onQuickEquipCue,
@@ -247,6 +369,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [handlePx, setHandlePx] = useState(0);
   const [rubberShiftPx, setRubberShiftPx] = useState(0);
   const [isDraggingPower, setIsDraggingPower] = useState(false);
+  const [wheelOffsetPx, setWheelOffsetPx] = useState(0);
+  const [isRollingWheel, setIsRollingWheel] = useState(false);
 
   const powerTrackRef = useRef<HTMLDivElement | null>(null);
   const spinPadRef = useRef<HTMLDivElement | null>(null);
@@ -255,6 +379,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const grabStartPxRef = useRef(0);
   const lastDetentBucketRef = useRef(0);
   const spinPointerId = useRef<number | null>(null);
+  const wheelPointerId = useRef<number | null>(null);
+  const wheelLastXRef = useRef(0);
+  const wheelAccumNotchRef = useRef(0);
 
   const canShoot =
     (matchState.phase === 'AIMING' || matchState.phase === 'SHOT_PREP') &&
@@ -288,48 +415,38 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     return CUES_CATALOG.filter((c) => unlockedSet.has(c.id));
   }, [unlockedCues]);
 
-  // Render the 7 recessed circular ball slots exactly under each player's name bar
-  const renderBallSlots = (group: BallGroup | null, isPracticeSelf = false) => {
-    if (isPracticeSelf) {
-      return (
-        <div className="arena-ball-slots" aria-label="Practice progress">
-          {Array.from({ length: 7 }).map((_, idx) => {
-            const pottedCount = matchState.stats.ballsPotted[0];
-            const filled = idx < Math.min(7, pottedCount);
-            return (
-              <div key={idx} className={`arena-ball-well ${filled ? 'practice-lit' : ''}`} />
-            );
-          })}
-        </div>
-      );
-    }
+  // Render the 7 recessed circular ball slots with real 3D glossy Aramith balls
+  const renderBallSlots = (group: BallGroup | null, slotSide: 'left' | 'right') => {
+    const isPractice = matchState.mode === 'practice';
+    const isOpenTable = !isPractice && !group;
 
-    if (!group) {
-      // Open table: 7 empty dark recessed wells exactly like the reference broadcast header!
-      return (
-        <div className="arena-ball-slots" aria-label="Open table">
-          {Array.from({ length: 7 }).map((_, idx) => (
-            <div key={idx} className="arena-ball-well" />
-          ))}
-        </div>
-      );
-    }
-
-    const list = group === 'solid' ? SOLID_IDS : STRIPE_IDS;
-    const allCleared = list.every((id) => pocketedSet.has(id));
+    // Show real 3D Solids (1..7) on left & Stripes (9..15) on right when open/practice,
+    // brightening to 100% locked group vibrance once assigned!
+    const effectiveGroup: BallGroup = group ?? (slotSide === 'left' ? 'solid' : 'stripe');
+    const list = effectiveGroup === 'solid' ? SOLID_IDS : STRIPE_IDS;
+    const allCleared = !isOpenTable && !isPractice && list.every((id) => pocketedSet.has(id));
 
     return (
-      <div className="arena-ball-slots" aria-label={allCleared ? 'Shoot 8-ball' : `${group}s`}>
+      <div
+        className={`arena-ball-slots ${isOpenTable ? 'open-table' : ''}`}
+        aria-label={
+          allCleared ? 'Shoot 8-ball' : isOpenTable ? `Open table (${effectiveGroup}s)` : `${effectiveGroup}s`
+        }
+      >
         {list.map((id, idx) => {
           const isPotted = pocketedSet.has(id);
           return (
             <div key={id} className="arena-ball-well">
               {allCleared ? (
                 idx === 3 ? (
-                  <RealisticMiniBall id={8} size={17} />
+                  <span className="arena-well-ball eight-ready">
+                    <RealBallIcon id={8} size={18} />
+                  </span>
                 ) : null
               ) : !isPotted ? (
-                <RealisticMiniBall id={id} size={17} />
+                <span className="arena-well-ball">
+                  <RealBallIcon id={id} size={18} dimmed={isOpenTable} />
+                </span>
               ) : null}
             </div>
           );
@@ -338,13 +455,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     );
   };
 
-  // Apple Direct Manipulation + Rubber-Banding on the LEFT vertical cue power slider
+  // Apple Direct Manipulation + Rubber-Banding on the LEFT full-length cue power bar
   const updatePowerFromPointerY = (clientY: number) => {
     const el = powerTrackRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const handleH = 68;
-    const travel = Math.max(1, rect.height - handleH);
+    // Reserve 34px at the bottom so the cue tip & ferrule collar remain cleanly visible at 100% power
+    const tipReservePx = 34;
+    const travel = Math.max(1, rect.height - tipReservePx);
     const rawPx = grabStartPxRef.current + (clientY - grabStartYRef.current);
 
     let clampedPx = rawPx;
@@ -358,7 +476,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     }
 
     const pct = clampedPx / travel;
-    const bucket = Math.floor(pct * 4);
+    const bucket = Math.floor(pct * 5);
     if (bucket !== lastDetentBucketRef.current && pct >= 0.05) {
       lastDetentBucketRef.current = bucket;
       hapticTap(6);
@@ -379,12 +497,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     el.setPointerCapture(e.pointerId);
     pullingPointerId.current = e.pointerId;
     grabStartYRef.current = e.clientY;
-    const rect = el.getBoundingClientRect();
-    const handleH = 68;
-    const pointerLocalY = e.clientY - rect.top - handleH * 0.5;
-    const travel = Math.max(1, rect.height - handleH);
-    const initialPx = Math.max(0, Math.min(travel, pointerLocalY));
-    grabStartPxRef.current = Math.abs(pointerLocalY - handlePx) < 42 ? handlePx : initialPx;
+    // Start cleanly from current cue tip position so grabbing anywhere along the full stick feels 1:1
+    grabStartPxRef.current = handlePx;
     lastDetentBucketRef.current = 0;
     setIsDraggingPower(true);
     hapticTap(5);
@@ -408,6 +522,44 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     setPullPct(0);
     if (committed) hapticTap(14);
     onReleaseShot();
+  };
+
+  // 1:1 Direct Manipulation on the BOTTOM Machined Metallic Knurled Aim Wheel
+  const handleWheelDown = (e: React.PointerEvent) => {
+    if (!canShoot || isFreeView) return;
+    e.stopPropagation();
+    setSpinOpen(false);
+    setCueDrawerOpen(false);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    wheelPointerId.current = e.pointerId;
+    wheelLastXRef.current = e.clientX;
+    wheelAccumNotchRef.current = 0;
+    setIsRollingWheel(true);
+  };
+
+  const handleWheelMove = (e: React.PointerEvent) => {
+    if (wheelPointerId.current !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = e.clientX - wheelLastXRef.current;
+    wheelLastXRef.current = e.clientX;
+    if (dx === 0) return;
+
+    setWheelOffsetPx((prev) => prev + dx);
+    // Silky micro-precision rotation (~0.00095 rad per CSS pixel)
+    onWheelRotateAim(dx * 0.00095);
+
+    wheelAccumNotchRef.current += dx;
+    if (Math.abs(wheelAccumNotchRef.current) >= AIM_WHEEL_PITCH_PX) {
+      wheelAccumNotchRef.current %= AIM_WHEEL_PITCH_PX;
+      hapticTap(4);
+    }
+  };
+
+  const handleWheelUp = (e: React.PointerEvent) => {
+    if (wheelPointerId.current !== e.pointerId) return;
+    e.stopPropagation();
+    wheelPointerId.current = null;
+    setIsRollingWheel(false);
   };
 
   const updateSpinFromEvent = (clientX: number, clientY: number) => {
@@ -458,13 +610,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     onSelectCameraMode(next);
   };
 
-  // Stack up to 8 most recently pocketed balls cleanly inside the right chrome return trough
-  const returnedBalls = pocketedOrder.slice(-8);
+  // Stack up to 11 pocketed balls cleanly ball-to-ball inside the right chrome return rail
+  const returnedBalls = pocketedOrder.slice(-11);
 
   return (
     <div className="hud-root hud-arena">
       {/* =====================================================================
-          TOP BROADCAST BAR (Green Menu | Scoreboard + 7 Ball Wells | 3D Spin Ball)
+          TOP BROADCAST BAR (Green Menu | Scoreboard + 7 Real Ball Wells | 3D Spin Ball)
           ===================================================================== */}
       <div className="hud-arena-top">
         {/* Top-Left Glossy Green Hamburger Menu Button */}
@@ -495,7 +647,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <StarLevelBadge level={playerLevel} variant="player" />
                 <span className="arena-player-name">{matchState.playerNames[0]}</span>
               </div>
-              {renderBallSlots(matchState.groups[0], matchState.mode === 'practice')}
+              {renderBallSlots(matchState.groups[0], 'left')}
             </div>
 
             <div className={`arena-avatar-box ${playerActive ? 'active' : ''}`}>
@@ -589,7 +741,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   variant="opponent"
                 />
               </div>
-              {renderBallSlots(matchState.mode === 'practice' ? null : matchState.groups[1])}
+              {renderBallSlots(matchState.mode === 'practice' ? null : matchState.groups[1], 'right')}
             </div>
           </div>
         </div>
@@ -629,13 +781,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* =====================================================================
-          LEFT EDGE: VERTICAL CUE-POWER SLIDER (Reference Yellow->Orange->Red + Mini Cue)
+          LEFT EDGE: FULL-LENGTH TAPERED CUE STICK SHOOTING BAR (Matching Ref #2)
           ===================================================================== */}
       {!isMatchEnded && !paused && (
         <div className={`hud-left-rail ${!canShoot || isFreeView ? 'disabled' : ''}`}>
           <div
             ref={powerTrackRef}
-            className="arena-power-shell interactive"
+            className={`arena-power-shell interactive ${isDraggingPower ? 'pulling' : ''}`}
             style={{
               transform: rubberShiftPx !== 0 ? `translateY(${rubberShiftPx * 0.32}px)` : undefined,
             }}
@@ -643,39 +795,35 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onPointerMove={handlePowerMove}
             onPointerUp={handlePowerUp}
             onPointerCancel={handlePowerUp}
-            aria-label="Pull down to draw cue and release to shoot"
+            aria-label="Pull down to draw full cue stick and release to shoot"
           >
             <div className="arena-power-slot">
-              {/* Vibrant Yellow -> Amber -> Crimson graduated gauge (composite scaleY only!) */}
-              <div className="arena-power-gradient" />
+              {/* Base recessed olive-to-crimson segmented chamber (visible behind stick at rest) */}
+              <div className="arena-power-chamber-base" />
+
+              {/* Bright yellow -> orange -> blazing crimson meter revealed as cue pulls down! */}
               <div
-                className="arena-power-mask"
+                className="arena-power-lit"
                 style={{
-                  transform: `scaleY(${Math.max(0, 1 - pullPct)})`,
+                  transform: `scaleY(${pullPct})`,
                 }}
               />
-              {/* Crisp horizontal gauge ticks matching the reference bar */}
+
+              {/* 5 crisp dark horizontal segment dividers matching reference gauge */}
               <div className="arena-power-ticks" aria-hidden="true">
-                {Array.from({ length: 6 }).map((_, i) => (
+                {Array.from({ length: 4 }).map((_, i) => (
                   <span key={i} className="arena-power-tick" />
                 ))}
               </div>
 
-              {/* Miniature Vertical Cue Stick Handle tracking finger 1:1 */}
+              {/* FULL-LENGTH Tapered 3D Cue Stick spanning entire slot, retracting 1:1 downward */}
               <div
-                className={`arena-mini-cue ${isDraggingPower ? '' : 'settling'}`}
-                style={{ transform: `translateY(${handlePx}px)` }}
+                className={`arena-full-cue ${isDraggingPower ? '' : 'settling'}`}
+                style={{ transform: `translate3d(0, ${handlePx}px, 0)` }}
               >
-                <span className="mini-cue-tip" />
-                <span className="mini-cue-ferrule" />
-                <span className="mini-cue-shaft" />
-                <span
-                  className="mini-cue-collar"
-                  style={{ background: activeCueDef.accentColor }}
-                />
-                <span
-                  className="mini-cue-butt"
-                  style={{ background: activeCueDef.primaryColor }}
+                <FullCueStickSVG
+                  accentColor={activeCueDef.accentColor}
+                  primaryColor={activeCueDef.primaryColor}
                 />
               </div>
             </div>
@@ -734,7 +882,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </span>
           </button>
 
-          {/* Parallel Chrome Ball-Return Rail Rack with Stacked Pocketed Balls! */}
+          {/* Parallel Chrome Ball-Return Rail Rack with Real Rolling & Stacking 3D Balls! */}
           <div className="arena-ball-rail" aria-label="Pocketed ball return rack">
             <svg
               className="arena-rail-svg"
@@ -752,7 +900,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               {/* Dark recessed channel backing */}
               <path
                 d="M0 10 L20 10 Q38 10 38 28 L38 232 Q38 244 26 244 Q14 244 14 232 L14 34 Q14 26 6 26 L0 26 Z"
-                fill="rgba(5, 11, 24, 0.72)"
+                fill="rgba(5, 11, 24, 0.78)"
               />
               {/* Outer parallel chrome rail */}
               <path
@@ -773,9 +921,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </svg>
 
             <div className="arena-rail-balls">
-              {returnedBalls.map((ballId) => (
-                <RealisticMiniBall key={ballId} id={ballId} size={20} />
-              ))}
+              {returnedBalls.map((ballId, stackIdx) => {
+                // Calculate physically accurate roll distance & revolutions from top chute down to stack top
+                const ballDiameter = 19;
+                const dropPx = Math.max(44, 210 - stackIdx * ballDiameter);
+                const rollDeg = -Math.round((dropPx / (ballDiameter * 0.5)) * (180 / Math.PI));
+                const durMs = Math.round(370 + dropPx * 1.65);
+                return (
+                  <div
+                    key={ballId}
+                    className="arena-rail-ball-roll"
+                    style={
+                      {
+                        '--roll-from-y': `${-dropPx}px`,
+                        '--roll-from-rot': `${rollDeg}deg`,
+                        '--roll-dur': `${durMs}ms`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <RealBallIcon id={ballId} size={19} />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -897,17 +1064,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* =====================================================================
-          BOTTOM CONTEXT PILLS (Never overlap the table felt!)
+          BOTTOM PRECISION AIM WHEEL (Matching Ref #1) + CONTEXT PILLS
           ===================================================================== */}
       <div className="hud-arena-bottom">
+        {canShoot && !isFreeView && !isBallInHand && !paused && !isMatchEnded && (
+          <div
+            className={`arena-aim-wheel-shell interactive ${isRollingWheel ? 'rolling' : ''}`}
+            onPointerDown={handleWheelDown}
+            onPointerMove={handleWheelMove}
+            onPointerUp={handleWheelUp}
+            onPointerCancel={handleWheelUp}
+            role="slider"
+            aria-label="Precision aim wheel — drag left or right to fine-tune aim"
+            aria-valuetext="Fine aim roller"
+          >
+            <div className="arena-aim-wheel-drum">
+              <AimWheelKnurlStrip offsetPx={wheelOffsetPx} />
+              <div className="arena-aim-wheel-lighting" aria-hidden="true" />
+            </div>
+          </div>
+        )}
+
         {canBreakDragCueBall && !isFreeView && !paused && !isMatchEnded && (
-          <div className="surface-bar arena-context-pill">
-            <Hand size={14} strokeWidth={1.8} style={{ color: '#22c55e' }} />
-            <span>
-              {matchState.kitchenOnly
-                ? 'Drag white ball behind line · Aim & pull left bar to break'
-                : 'Drag white ball anywhere · Pull left bar to shoot'}
-            </span>
+          <div className="surface-bar arena-context-pill arena-break-chip">
+            <Hand size={13} strokeWidth={1.9} style={{ color: '#22c55e', flexShrink: 0 }} />
+            <span>{matchState.kitchenOnly ? 'Drag white ball behind line' : 'Drag white ball'}</span>
           </div>
         )}
 
@@ -948,7 +1129,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <div className="arena-practice-bar interactive">
             <button className="btn btn-ghost btn-sm arena-mini-pill" onClick={onPracticePlaceBall}>
               <Hand size={13} />
-              Move Ball
+              Move
             </button>
             <button
               className="btn btn-ghost btn-sm arena-mini-pill"
@@ -960,7 +1141,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </button>
             <button className="btn btn-ghost btn-sm arena-mini-pill" onClick={onRematch}>
               <RefreshCw size={13} />
-              Re-Rack
+              Rack
             </button>
           </div>
         )}
