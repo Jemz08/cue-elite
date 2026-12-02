@@ -1,4 +1,4 @@
-import type { BallId, MatchState, ShotOutcome, Vec3 } from './types';
+import type { ActiveScreen, BallId, MatchState, ShotOutcome, Vec3 } from './types';
 
 export interface GameEventMap {
   'physics:cueStrike': {
@@ -19,6 +19,10 @@ export interface GameEventMap {
   'audio:cueEquip': { cueEffect: string; rarity: string };
   'audio:cuePreview': { cueEffect: string; rarity: string; power?: number };
   'audio:foul': { reason: string };
+  'audio:rackLoad': Record<string, never>;
+  'audio:dailyReward': Record<string, never>;
+  'audio:itemBuy': { category?: 'cue' | 'table' | 'option' | 'upgrade' };
+  'audio:screenChanged': { screen: ActiveScreen };
   'camera:trauma': { amount: number };
 }
 

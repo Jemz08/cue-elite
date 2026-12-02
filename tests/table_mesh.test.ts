@@ -1,34 +1,42 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import { getDefaultTableCustomization } from '../src/catalog/TablesCatalog';
 import { TableGeometry } from '../src/physics/TableGeometry';
+import { BallRenderer } from '../src/render/BallRenderer';
 import { buildPoolTable3D, TABLE_FRAME_SPEC } from '../src/render/TableBuilder';
+import { SaveManager } from '../src/save/SaveManager';
 
 // Minimal headless canvas stub so procedural textures construct cleanly in Node unit tests
 function installCanvasStub(): void {
   if (typeof globalThis.document !== 'undefined') return;
   const noop = () => {};
   const grad = { addColorStop: noop };
-  const fakeCtx = {
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 1,
-    font: '',
-    textAlign: 'center',
-    textBaseline: 'middle',
-    fillRect: noop,
-    beginPath: noop,
-    moveTo: noop,
-    lineTo: noop,
-    bezierCurveTo: noop,
-    arc: noop,
-    fill: noop,
-    stroke: noop,
-    fillText: noop,
-    createRadialGradient: () => grad,
-    createLinearGradient: () => grad,
-  };
+  const fakeCtx = new Proxy(
+    {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      font: '',
+      textAlign: 'center',
+      textBaseline: 'middle',
+      createRadialGradient: () => grad,
+      createLinearGradient: () => grad,
+    } as Record<string, unknown>,
+    {
+      get(target, prop: string) {
+        if (prop in target) return target[prop];
+        return noop;
+      },
+      set(target, prop: string, val: unknown) {
+        target[prop] = val;
+        return true;
+      },
+    }
+  );
   (globalThis as unknown as { document: unknown }).document = {
     createElement: () => ({ width: 512, height: 512, getContext: () => fakeCtx }),
   };
@@ -37,7 +45,7 @@ function installCanvasStub(): void {
 test('all 4 corner pockets and 2 side pockets face outward and connect flush with wood rails (0mm gaps)', () => {
   installCanvasStub();
   const tableGeo = new TableGeometry();
-  const root = buildPoolTable3D(getDefaultTableCustomization('royal_oak'), tableGeo);
+  const root = buildPoolTable3D(getDefaultTableCustomization('royal_oak'), tableGeo, 'ultra');
   root.updateMatrixWorld(true);
 
   const S = TABLE_FRAME_SPEC;
@@ -94,7 +102,7 @@ test('all 4 corner pockets and 2 side pockets face outward and connect flush wit
 test('all 6 carved felt pocket holes have zero vertices blocking inside the hole cylinder', () => {
   installCanvasStub();
   const tableGeo = new TableGeometry();
-  const root = buildPoolTable3D(getDefaultTableCustomization('royal_oak'), tableGeo);
+  const root = buildPoolTable3D(getDefaultTableCustomization('royal_oak'), tableGeo, 'ultra');
   root.updateMatrixWorld(true);
 
   const felt = root.getObjectByName('FeltBed') as THREE.Mesh;
@@ -112,4 +120,58 @@ test('all 6 carved felt pocket holes have zero vertices blocking inside the hole
       );
     }
   }
+});
+
+test('Ultra 3D PBR attaches normal & roughness maps to felt, rails, pockets, leather, and phenolic balls', () => {
+  installCanvasStub();
+  const tableGeo = new TableGeometry();
+  const root = buildPoolTable3D(getDefaultTableCustomization('royal_oak'), tableGeo, 'ultra');
+
+  const feltMat = (root.getObjectByName('FeltBed') as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  const railMat = (root.getObjectByName('LongRail_R_B') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+  const corner = root.getObjectByName('CornerPocket_R_B')!;
+  const castMat = (corner.getObjectByName('CornerCasting') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+  const leatherMat = (corner.getObjectByName('CornerLeatherLiner') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+
+  assert.ok(feltMat.normalMap && feltMat.roughnessMap, 'Felt missing 3D PBR normal/roughness maps');
+  assert.ok(railMat.normalMap && railMat.roughnessMap && railMat.clearcoat > 0.5, 'Wood rail missing PBR clearcoat/normal maps');
+  assert.ok(castMat.normalMap && castMat.roughnessMap, 'Pocket brass casting missing brushed metal PBR maps');
+  assert.ok(leatherMat.normalMap && leatherMat.roughnessMap, 'Pocket leather collar missing pebbled leather PBR maps');
+
+  const balls = new BallRenderer('ultra');
+  const cueBall = balls.group.getObjectByName('Ball_0') as THREE.Mesh;
+  assert.ok(cueBall, 'Cue ball missing');
+  const ballMat = cueBall.material as THREE.MeshPhysicalMaterial;
+  assert.equal(ballMat.clearcoat, 1.0);
+  assert.ok(ballMat.ior >= 1.5, 'Ball material should use phenolic IOR');
+  balls.dispose();
+});
+
+test('all 6 custom mastered audio assets exist and SaveManager persists ultra quality preset', () => {
+  const expectedFiles = [
+    'ball_hit.wav',
+    'lobby_music.mp3',
+    'win.mp3',
+    'rack_load.mp3',
+    'daily_login.mp3',
+    'item_buy.mp3',
+  ];
+  for (const name of expectedFiles) {
+    const fp = path.resolve(process.cwd(), 'public/audio', name);
+    assert.ok(fs.existsSync(fp), `Missing audio asset: ${fp}`);
+    const stat = fs.statSync(fp);
+    assert.ok(stat.size > 4096, `Audio asset too small/corrupt: ${name} (${stat.size} bytes)`);
+  }
+
+  const mem = new Map<string, string>();
+  const mgr = new SaveManager({
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  });
+  const loaded = mgr.load().data;
+  loaded.graphics.quality = 'ultra';
+  mgr.save(loaded);
+  const reloaded = mgr.load().data;
+  assert.equal(reloaded.graphics.quality, 'ultra');
 });

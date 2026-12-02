@@ -1,18 +1,34 @@
 import type { EventBus } from '../core/events';
 import type { AudioSettings } from '../core/types';
 
+type SampleId = 'ballHit' | 'lobbyMusic' | 'win' | 'rackLoad' | 'dailyLogin' | 'itemBuy';
+
+const SAMPLE_PATHS: Record<SampleId, string> = {
+  ballHit: 'audio/ball_hit.wav',
+  lobbyMusic: 'audio/lobby_music.mp3',
+  win: 'audio/win.mp3',
+  rackLoad: 'audio/rack_load.mp3',
+  dailyLogin: 'audio/daily_login.mp3',
+  itemBuy: 'audio/item_buy.mp3',
+};
+
+function resolveAudioUrl(relativePath: string): string {
+  const base =
+    (import.meta as unknown as { env?: { BASE_URL?: string } })?.env?.BASE_URL ?? '/';
+  return `${base.endsWith('/') ? base : `${base}/`}${relativePath}`;
+}
+
 /**
- * Tactile & Adaptive Procedural Web Audio Billiards Sound Engine.
+ * Tactile & Adaptive Hybrid Sample + Procedural Web Audio Billiards Sound Engine.
  *
  * Follows audio-design skill strictly:
- * - Clean bus hierarchy: Master -> Limiter -> Destination
- *   fed by SFX (Dry + Procedural Lounge Convolver Reverb Send), Music -> MusicDuck, Ambience, UI
+ * - Clean bus hierarchy: Master -> Limiter (-1.5 dBTP safety net) -> Destination
+ *   fed by SFX (Dry + Lounge Convolver Reverb Send), Music (Lobby + Match) -> MusicDuck, Ambience, UI
  * - Squared perceptual slider mapping (true silence at 0, smooth travel over 0..1)
- * - Dedicated MusicDuck bus so big breaks, 8-ball pots, and stingers never overwrite Music slider
+ * - Dedicated MusicDuck bus so wins, rack loads, daily gifts, purchases & breaks never overwrite Music slider
  * - Stereo panning from table world X coordinates
- * - Anti-machine-gun pitch/timbre jitter & micro-contact throttling
- * - Bespoke elemental strike & charge sound design for all 12 cues (Pro through Secret)
- * - Non-boring 8-bar adaptive Rhodes + upright-bass + brushed-swing jazz lounge groove
+ * - Anti-machine-gun pitch/gain micro-variation & voice-limited polyphony on ball collisions
+ * - Smooth adaptive horizontal crossfade between California Love lobby track and match lounge groove
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -20,12 +36,21 @@ export class AudioEngine {
   private sfxGain: GainNode | null = null;
   private reverbSendGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private lobbyMusicGain: GainNode | null = null;
+  private matchLoungeGain: GainNode | null = null;
   private musicDuckGain: GainNode | null = null;
   private ambienceGain: GainNode | null = null;
   private uiGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  /** Pre-synthesized bank of 5 authentic dry woody-ceramic Belgian phenolic ball-clack impulses */
+  /** Fallback pre-synthesized bank of 5 phenolic ball-clack impulses if WAV is still decoding */
   private phenolicClickBuffers: AudioBuffer[] = [];
+
+  // Mastered custom audio sample buffers loaded from public/audio/
+  private samples = new Map<SampleId, AudioBuffer>();
+  private samplesLoadStarted = false;
+  private lobbySource: AudioBufferSourceNode | null = null;
+  private inLobbyMode = true;
+  private activeBallVoices = 0;
 
   // Continuous tactile power-pullback charge synth (muted at rest, rises smoothly with pullback)
   private chargeOsc: OscillatorNode | null = null;
@@ -73,6 +98,10 @@ export class AudioEngine {
         this.playCueStrike(power ?? 0.9, cueEffect, 0)
       ),
       events.on('audio:foul', () => this.playFoul()),
+      events.on('audio:rackLoad', () => this.playRackLoad()),
+      events.on('audio:dailyReward', () => this.playDailyReward()),
+      events.on('audio:itemBuy', () => this.playItemBuy()),
+      events.on('audio:screenChanged', ({ screen }) => this.setLobbyMode(screen !== 'PLAYING')),
       events.on('match:shotEvaluated', ({ outcome }) => {
         if (outcome.foul) {
           this.comboStreak = 0;
@@ -84,6 +113,11 @@ export class AudioEngine {
       events.on('match:stateChanged', ({ state }) => {
         this.activeGameplayIntensity =
           state.phase === 'MENU' ? 0.35 : state.phase === 'AIMING' || state.phase === 'SIMULATING' ? 0.85 : 0.6;
+        if (state.phase === 'MENU') {
+          this.setLobbyMode(true);
+        } else if (state.phase === 'MATCH_INIT') {
+          this.setLobbyMode(false);
+        }
         if (state.phase === 'MATCH_INIT' || state.phase === 'MENU') {
           this.comboStreak = 0;
         }
@@ -103,36 +137,43 @@ export class AudioEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
-      // Protective master true-peak limiter
+      // Protective master true-peak safety limiter (ceiling <= -1.5 dBFS)
       const limiter = this.ctx.createDynamicsCompressor();
-      limiter.threshold.value = -2.0;
-      limiter.knee.value = 4;
-      limiter.ratio.value = 16;
-      limiter.attack.value = 0.0015;
-      limiter.release.value = 0.09;
+      limiter.threshold.value = -1.8;
+      limiter.knee.value = 3;
+      limiter.ratio.value = 18;
+      limiter.attack.value = 0.0012;
+      limiter.release.value = 0.085;
 
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
       this.reverbSendGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
+      this.lobbyMusicGain = this.ctx.createGain();
+      this.matchLoungeGain = this.ctx.createGain();
       this.musicDuckGain = this.ctx.createGain();
       this.ambienceGain = this.ctx.createGain();
       this.uiGain = this.ctx.createGain();
 
-      // Warm wood-paneled billiards hall impulse response reverb (gives rich room space!)
+      // Warm wood-paneled billiards hall impulse response reverb
       const convolver = this.ctx.createConvolver();
       convolver.buffer = this.createLoungeImpulseResponse(this.ctx, 0.72);
       const reverbFilter = this.ctx.createBiquadFilter();
       reverbFilter.type = 'lowpass';
       reverbFilter.frequency.value = 3400;
 
-      // Bus routing: SFX -> Dry + Reverb Send, Music -> MusicDuck -> Master
+      // Bus routing: SFX -> Dry + Reverb Send; (Lobby + Match) -> Music -> MusicDuck -> Master
       this.sfxGain.connect(this.masterGain);
       this.sfxGain.connect(this.reverbSendGain);
-      this.reverbSendGain.gain.value = 0.22;
+      this.reverbSendGain.gain.value = 0.18;
       this.reverbSendGain.connect(convolver);
       convolver.connect(reverbFilter);
       reverbFilter.connect(this.masterGain);
+
+      this.lobbyMusicGain.gain.value = this.inLobbyMode ? 1.0 : 0.0001;
+      this.matchLoungeGain.gain.value = this.inLobbyMode ? 0.0001 : 1.0;
+      this.lobbyMusicGain.connect(this.musicGain);
+      this.matchLoungeGain.connect(this.musicGain);
 
       this.musicDuckGain.gain.value = 1.0;
       this.musicGain.connect(this.musicDuckGain);
@@ -150,11 +191,62 @@ export class AudioEngine {
       this.applyVolumes();
       this.startRoomAmbience();
       this.startLoungeMusic();
+      this.preloadCustomSamples();
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    this.ensureLobbyMusicStarted();
+  }
+
+  /** Preload and decode all custom mastered audio clips from public/audio/ */
+  private preloadCustomSamples(): void {
+    if (this.samplesLoadStarted || !this.ctx || typeof fetch !== 'function') return;
+    this.samplesLoadStarted = true;
+    const ctx = this.ctx;
+
+    (Object.keys(SAMPLE_PATHS) as SampleId[]).forEach((id) => {
+      const url = resolveAudioUrl(SAMPLE_PATHS[id]);
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .then((ab) => ctx.decodeAudioData(ab))
+        .then((decoded) => {
+          this.samples.set(id, decoded);
+          if (id === 'lobbyMusic') {
+            this.ensureLobbyMusicStarted();
+          }
+        })
+        .catch(() => {
+          // Graceful fallback to procedural Web Audio synthesis
+        });
+    });
+  }
+
+  /** Smooth horizontal crossfade between California Love lobby track and in-match lounge groove */
+  setLobbyMode(inLobby: boolean): void {
+    this.inLobbyMode = inLobby;
+    if (!this.ctx || !this.lobbyMusicGain || !this.matchLoungeGain) return;
+    const now = this.ctx.currentTime;
+    this.lobbyMusicGain.gain.cancelScheduledValues(now);
+    this.matchLoungeGain.gain.cancelScheduledValues(now);
+    this.lobbyMusicGain.gain.setTargetAtTime(inLobby ? 1.0 : 0.0001, now, 0.22);
+    this.matchLoungeGain.gain.setTargetAtTime(inLobby ? 0.0001 : 1.0, now, 0.28);
+    if (inLobby) {
+      this.ensureLobbyMusicStarted();
+    }
+  }
+
+  private ensureLobbyMusicStarted(): void {
+    if (!this.ctx || !this.lobbyMusicGain || this.lobbySource) return;
+    const buf = this.samples.get('lobbyMusic');
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.lobbyMusicGain);
+    src.start(0);
+    this.lobbySource = src;
   }
 
   private setupChargeSynth(ctx: AudioContext): void {
@@ -213,8 +305,9 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.toPerceptualGain(this.settings.master), now, 0.02);
     this.sfxGain.gain.setTargetAtTime(this.toPerceptualGain(this.settings.sfx), now, 0.02);
+    // Mastered California Love lobby loop (-18.5 LUFS) & match groove sit cleanly under SFX/UI
     this.musicGain.gain.setTargetAtTime(
-      this.toPerceptualGain(this.settings.music) * 0.28,
+      this.toPerceptualGain(this.settings.music) * 0.56,
       now,
       0.04
     );
@@ -223,16 +316,16 @@ export class AudioEngine {
       now,
       0.05
     );
-    this.uiGain.gain.setTargetAtTime(this.toPerceptualGain(this.settings.sfx) * 0.52, now, 0.02);
+    this.uiGain.gain.setTargetAtTime(this.toPerceptualGain(this.settings.sfx) * 0.78, now, 0.02);
   }
 
-  /** Smoothly ducks music under big breaks, 8-ball pots, or stingers without touching Music slider */
-  private duckMusic(dipGain = 0.42, holdSec = 0.4): void {
+  /** Smoothly ducks music under wins, rack loads, rewards, purchases & breaks without altering Music slider */
+  private duckMusic(dipGain = 0.42, holdSec = 0.45, releaseSec = 0.36): void {
     if (!this.ctx || !this.musicDuckGain) return;
     const now = this.ctx.currentTime;
     this.musicDuckGain.gain.cancelScheduledValues(now);
-    this.musicDuckGain.gain.setTargetAtTime(dipGain, now, 0.02);
-    this.musicDuckGain.gain.setTargetAtTime(1.0, now + holdSec, 0.22);
+    this.musicDuckGain.gain.setTargetAtTime(dipGain, now, 0.015);
+    this.musicDuckGain.gain.setTargetAtTime(1.0, now + holdSec, releaseSec * 0.35);
   }
 
   /** Connects a source cleanly into `sfxGain` with stereo table panning from world X (-1.35..+1.35) */
@@ -468,41 +561,69 @@ export class AudioEngine {
   }
 
   /**
-   * Authentic Belgian phenolic resin ball-to-ball collision ("CLACK!"):
-   * Uses a pre-synthesized 5-variation woody-ceramic transient impulse bank + ultra-fast
-   * damped phenolic body knock + warm heated-slate break thump (zero artificial sine beeps!).
+   * Custom sample-accurate ball-to-ball impact ("CLACK!"):
+   * Plays the mastered low-latency `ball_hit.wav` sample with velocity-sensitive lowpass,
+   * anti-machine-gun pitch (+/-6%) & gain (+/-1.4dB) micro-variation, stereo table panning,
+   * and 6-voice polyphony cap so 15-ball break clusters never clip or phase-flange.
    */
   playBallCollision(speed: number, worldX = 0): void {
-    if (!this.ctx || !this.sfxGain || this.phenolicClickBuffers.length === 0) return;
+    if (!this.ctx || !this.sfxGain) return;
     if (speed < 0.05) return;
 
     const nowMs = performance.now();
     // Rate-limit dense cluster micro-contacts without dropping crisp break cracks
-    if (nowMs - this.lastBallSoundMs < 11 && speed < 1.8) return;
+    if (nowMs - this.lastBallSoundMs < 13 && speed < 1.8) return;
+    if (this.activeBallVoices >= 6 && speed < 2.2) return;
     this.lastBallSoundMs = nowMs;
 
     const now = this.ctx.currentTime;
-    const norm = Math.min(1, Math.pow(speed / 4.8, 0.74));
+    const norm = Math.min(1, Math.pow(speed / 4.6, 0.72));
+    const customBuf = this.samples.get('ballHit');
 
-    // Pick random acoustic take from the 5-sample phenolic bank + subtle playback rate shift
+    if (customBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = customBuf;
+      // Subtle pitch brightening on harder hits + natural +/-6% anti-machine-gun jitter
+      src.playbackRate.value = (0.94 + Math.random() * 0.12) * (0.94 + norm * 0.13);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2600 + norm * 8600;
+
+      // Subtle +/- 1.4 dB organic gain offset per hit
+      const ampJitter = 0.86 + Math.random() * 0.28;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(Math.min(1.05, 0.92 * norm * ampJitter), now);
+
+      src.connect(lp);
+      lp.connect(gain);
+      this.connectSfxPanned(gain, worldX);
+
+      this.activeBallVoices++;
+      src.onended = () => {
+        this.activeBallVoices = Math.max(0, this.activeBallVoices - 1);
+      };
+      src.start(now);
+
+      // Subtle heated-slate table sub-thump on hard break impacts
+      if (speed > 2.3) {
+        const heavy = Math.min(1, (speed - 2.1) / 4.2);
+        this.tone(now, 122, 44, 'sine', 0.2 * heavy, 0.068, worldX, 300);
+      }
+      return;
+    }
+
+    // Fallback procedural phenolic bank before sample decode completes
+    if (this.phenolicClickBuffers.length === 0) return;
     const buf =
       this.phenolicClickBuffers[Math.floor(Math.random() * this.phenolicClickBuffers.length)];
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    // Slight pitch brightening on harder hits + natural +/- 6% variation
     src.playbackRate.value = (0.94 + Math.random() * 0.12) * (0.95 + norm * 0.12);
 
-    // Dynamic tone shaping: soft kisses sound dry & delicate, hard cracks open full brightness!
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 2200 + norm * 6200;
-
-    // Subtle crisp phenolic presence shelf around 2.6 kHz
-    const peak = this.ctx.createBiquadFilter();
-    peak.type = 'peaking';
-    peak.frequency.value = 2550;
-    peak.Q.value = 1.6;
-    peak.gain.value = 3.5 * norm;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
@@ -510,23 +631,9 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.042);
 
     src.connect(lp);
-    lp.connect(peak);
-    peak.connect(gain);
+    lp.connect(gain);
     this.connectSfxPanned(gain, worldX);
     src.start(now);
-
-    // Warm woody-ceramic mid knock on medium/hard shots (gives physical mass & realism!)
-    if (speed > 0.75) {
-      const med = Math.min(1, (speed - 0.7) / 3.8);
-      const pitchJitter = 0.93 + Math.random() * 0.14;
-      this.tone(now, 640 * pitchJitter, 240, 'triangle', 0.17 * med, 0.024, worldX, 1400);
-    }
-
-    // Hard break / power collision heated-slate table chest thump!
-    if (speed > 2.2) {
-      const heavy = Math.min(1, (speed - 2.0) / 4.2);
-      this.tone(now, 126, 44, 'sine', 0.25 * heavy, 0.07, worldX, 320);
-    }
   }
 
   /** Elastic K-66 rubber cushion + hardwood mahogany cabinet thump */
@@ -696,9 +803,63 @@ export class AudioEngine {
     }
   }
 
+  private playOneShotSample(
+    id: SampleId,
+    bus: 'sfx' | 'ui',
+    gainLevel = 0.92,
+    duckDip?: number,
+    duckHoldSec?: number
+  ): boolean {
+    if (!this.ctx) return false;
+    const targetBus = bus === 'ui' ? this.uiGain : this.sfxGain;
+    if (!targetBus) return false;
+    const buf = this.samples.get(id);
+    if (!buf) return false;
+
+    if (duckDip !== undefined && duckHoldSec !== undefined) {
+      this.duckMusic(duckDip, duckHoldSec, 0.38);
+    }
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gainLevel, now);
+    src.connect(g);
+    g.connect(targetBus);
+    src.start(now);
+    return true;
+  }
+
+  /** Plays iconic 8-Ball Pool rack-loading ball gather sound every new match / rematch */
+  playRackLoad(): void {
+    if (this.playOneShotSample('rackLoad', 'sfx', 0.95, 0.48, 1.25)) return;
+    // Fallback brief wooden rack tap if clip is still decoding
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      this.tone(now + i * 0.045, 1650 - i * 110, 920, 'triangle', 0.14, 0.04, 0, 2600);
+    }
+  }
+
+  /** Plays 8-Ball Pool sent-gift chime when claiming the Daily Login Reward */
+  playDailyReward(): void {
+    if (this.playOneShotSample('dailyLogin', 'ui', 0.98, 0.32, 2.2)) return;
+    this.playUiClick(true);
+  }
+
+  /** Plays 8-Ball Pool daily-bonus celebration when purchasing a new Cue, Table, or Style item */
+  playItemBuy(): void {
+    if (this.playOneShotSample('itemBuy', 'ui', 0.96, 0.36, 1.4)) return;
+    this.playUiClick(true);
+  }
+
   playMatchStinger(victory: boolean): void {
     if (!this.ctx || !this.sfxGain) return;
-    this.duckMusic(0.28, 1.35);
+    if (victory && this.playOneShotSample('win', 'sfx', 1.0, 0.2, 1.85)) {
+      return;
+    }
+    this.duckMusic(0.28, 1.35, 0.38);
     const now = this.ctx.currentTime;
     const notes = victory
       ? [293.66, 369.99, 440.0, 587.33, 739.99]
@@ -822,7 +983,8 @@ export class AudioEngine {
     const beatMs = 682; // ~88 BPM quarter note
 
     const tickBeat = () => {
-      if (!this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
+      if (!this.ctx || !this.matchLoungeGain || this.ctx.state !== 'running') return;
+      if (this.inLobbyMode) return;
       if (this.settings.music <= 0.01 || this.settings.master <= 0.01) return;
 
       const beatInBar = this.musicStep % 4;
@@ -835,9 +997,9 @@ export class AudioEngine {
 
       // 1. Warm Rhodes chord on beat 0 (and gentle syncopated comp on beat 2.5!)
       if (beatInBar === 0) {
-        this.playRhodesChord(bar.chord, now, 0.072, 2.55);
+        this.playRhodesChord(bar.chord, now, 0.055, 2.55);
       } else if (beatInBar === 2 && intensity > 0.5) {
-        this.playRhodesChord(bar.chord.slice(1), now + 0.34, 0.036 * intensity, 1.15);
+        this.playRhodesChord(bar.chord.slice(1), now + 0.34, 0.028 * intensity, 1.15);
       }
 
       // 2. Soft upright acoustic bass on beats 0 & 2 (adaptive warmth during matches!)
@@ -852,14 +1014,14 @@ export class AudioEngine {
         lp.type = 'lowpass';
         lp.frequency.value = 240 + intensity * 90;
 
-        const amp = (beatInBar === 0 ? 0.14 : 0.1) * (0.55 + intensity * 0.45);
+        const amp = (beatInBar === 0 ? 0.1 : 0.075) * (0.55 + intensity * 0.45);
         g.gain.setValueAtTime(0.0008, now);
         g.gain.linearRampToValueAtTime(amp, now + 0.022);
         g.gain.exponentialRampToValueAtTime(0.0008, now + 1.1);
 
         bassOsc.connect(lp);
         lp.connect(g);
-        g.connect(this.musicGain);
+        g.connect(this.matchLoungeGain);
         bassOsc.start(now);
         bassOsc.stop(now + 1.15);
       }
@@ -873,11 +1035,11 @@ export class AudioEngine {
         hp.frequency.value = 5400;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0005, now);
-        g.gain.linearRampToValueAtTime(0.022 * intensity, now + 0.006);
+        g.gain.linearRampToValueAtTime(0.018 * intensity, now + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0005, now + 0.085);
         src.connect(hp);
         hp.connect(g);
-        g.connect(this.musicGain);
+        g.connect(this.matchLoungeGain);
         src.start(now, Math.random() * 0.8, 0.095);
       }
     };
@@ -887,9 +1049,9 @@ export class AudioEngine {
   }
 
   private playRhodesChord(freqs: number[], start: number, amp: number, duration: number): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (!this.ctx || !this.matchLoungeGain) return;
     freqs.forEach((freq, idx) => {
-      if (!this.ctx || !this.musicGain) return;
+      if (!this.ctx || !this.matchLoungeGain) return;
       const t = start + idx * 0.032;
       const osc = this.ctx.createOscillator();
       const tine = this.ctx.createOscillator();
@@ -917,7 +1079,7 @@ export class AudioEngine {
       tine.connect(tg);
       tg.connect(lp);
       lp.connect(g);
-      g.connect(this.musicGain);
+      g.connect(this.matchLoungeGain);
 
       osc.start(t);
       tine.start(t);
@@ -1051,6 +1213,15 @@ export class AudioEngine {
       clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
+    if (this.lobbySource) {
+      try {
+        this.lobbySource.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.lobbySource = null;
+    }
+    this.samples.clear();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

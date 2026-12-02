@@ -273,7 +273,7 @@ export interface TableCustomization {
   lightingId: string;
 }
 
-export type QualityPreset = 'performance' | 'balanced' | 'high';
+export type QualityPreset = 'performance' | 'balanced' | 'high' | 'ultra';
 
 export interface AudioSettings {
   master: number;   // 0..1

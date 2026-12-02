@@ -232,10 +232,19 @@ export const App: React.FC = () => {
     const input = new TouchInputController(canvas, engine, () => screenRef.current);
     engine.start();
 
+    // Unlock Web Audio on first user touch/click anywhere so lobby music starts cleanly on Android
+    const unlockOnGesture = () => {
+      engine.audio.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnGesture, { once: true, passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { once: true });
+
     engineRef.current = engine;
     inputRef.current = input;
 
     return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
       if (calloutTimer.current) clearTimeout(calloutTimer.current);
       input.dispose();
       engine.dispose();
@@ -251,6 +260,7 @@ export const App: React.FC = () => {
   const navigateScreen = useCallback((next: ActiveScreen) => {
     engineRef.current?.audio.unlock();
     engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+    engineRef.current?.events.emit('audio:screenChanged', { screen: next });
     setScreen(next);
     engineRef.current?.setScreenMode(next);
   }, []);
@@ -273,6 +283,7 @@ export const App: React.FC = () => {
       setFineAim(false);
       setCameraSelection('TOP_VIEW');
       setScreen('PLAYING');
+      engineRef.current?.events.emit('audio:screenChanged', { screen: 'PLAYING' });
       engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound, practiceCueId });
     },
     []
@@ -296,12 +307,8 @@ export const App: React.FC = () => {
       const res = unlockCue(save, cueId);
       if (res.ok && res.updatedSave) {
         commitSave(() => res.updatedSave!);
-        const def = getCueDef(cueId);
-        engineRef.current?.events.emit('audio:cueEquip', {
-          cueEffect: def.effectStyle,
-          rarity: def.rarity,
-        });
-        engineRef.current?.previewShowroomCueVfx();
+        engineRef.current?.audio.unlock();
+        engineRef.current?.events.emit('audio:itemBuy', { category: 'cue' });
       }
       return { ok: res.ok, reason: res.reason };
     },
@@ -313,7 +320,8 @@ export const App: React.FC = () => {
       const res = upgradeCue(save, cueId);
       if (res.ok && res.updatedSave) {
         commitSave(() => res.updatedSave!);
-        engineRef.current?.events.emit('ui:click', { intensity: 'confirm' });
+        engineRef.current?.audio.unlock();
+        engineRef.current?.events.emit('audio:itemBuy', { category: 'upgrade' });
       }
       return { ok: res.ok, reason: res.reason };
     },
@@ -325,7 +333,8 @@ export const App: React.FC = () => {
       const res = unlockTable(save, tableId);
       if (res.ok && res.updatedSave) {
         commitSave(() => res.updatedSave!);
-        engineRef.current?.events.emit('ui:click', { intensity: 'confirm' });
+        engineRef.current?.audio.unlock();
+        engineRef.current?.events.emit('audio:itemBuy', { category: 'table' });
       }
       return { ok: res.ok, reason: res.reason };
     },
@@ -334,6 +343,7 @@ export const App: React.FC = () => {
 
   const handleSelectTableOption = useCallback(
     (field: keyof Omit<TableCustomization, 'tableId'>, optionId: string, cost: number) => {
+      const wasAlreadyOwned = save.unlockedOptions.includes(optionId) || cost <= 0;
       const res = unlockCustomizationOption(save, optionId, cost);
       if (!res.ok || !res.updatedSave) {
         return { ok: false, reason: res.reason };
@@ -346,7 +356,12 @@ export const App: React.FC = () => {
         },
       };
       commitSave(() => nextSave);
-      engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+      engineRef.current?.audio.unlock();
+      if (!wasAlreadyOwned) {
+        engineRef.current?.events.emit('audio:itemBuy', { category: 'option' });
+      } else {
+        engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+      }
       return { ok: true };
     },
     [save, commitSave]
@@ -464,6 +479,7 @@ export const App: React.FC = () => {
             }}
             onReturnMenu={() => {
               engineRef.current?.returnToMenu();
+              engineRef.current?.events.emit('audio:screenChanged', { screen: 'MENU' });
               setScreen('MENU');
             }}
             onContinueTournament={() => {
@@ -543,7 +559,8 @@ export const App: React.FC = () => {
               const res = claimDailyReward(save);
               if (res) {
                 commitSave(() => res.updated);
-                engineRef.current?.events.emit('ui:click', { intensity: 'confirm' });
+                engineRef.current?.audio.unlock();
+                engineRef.current?.events.emit('audio:dailyReward', {});
               }
             }}
           />

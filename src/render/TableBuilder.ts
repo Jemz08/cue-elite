@@ -16,9 +16,17 @@ import {
   TABLE_PLAY_LENGTH,
   TABLE_PLAY_WIDTH,
 } from '../core/constants';
-import type { TableCustomization } from '../core/types';
+import type { QualityPreset, TableCustomization } from '../core/types';
 import { SIDE_GAP, TableGeometry } from '../physics/TableGeometry';
-import { createFeltTexture, createSurfaceTexture } from './ProceduralTextures';
+import {
+  createFeltTexture,
+  createSurfaceTexture,
+  getBrushedMetalPBRMaps,
+  getFeltPBRMaps,
+  getLeatherPBRMaps,
+  getSurfacePBRMaps,
+} from './ProceduralTextures';
+import { createLampLightConeMaterial, enhanceFeltMaterialWithGLSL } from './TableShaders';
 
 /**
  * Shared exact architectural coordinates (meters) guaranteeing 0.000mm seams
@@ -68,13 +76,14 @@ function extrudeWorldXZ(
 }
 
 /**
- * Builds visually distinct, CAD-exact 3D pool tables for all 6 themes.
- * All 6 pockets are seamlessly integrated into one continuous outer frame with zero gaps,
- * exact outward symmetry on all 4 corners and 2 middle pockets, and true open circular wells.
+ * Builds visually distinct, CAD-exact 3D pool tables for all 6 themes with full PBR
+ * normal/roughness relief, lacquered clearcoat rails, brushed metal pockets, pebbled leather
+ * collars, and custom GLSL worsted-wool felt + pocket/cushion ambient occlusion shaders.
  */
 export function buildPoolTable3D(
   customization: TableCustomization,
-  tableGeo: TableGeometry
+  tableGeo: TableGeometry,
+  quality: QualityPreset = 'high'
 ): THREE.Group {
   const root = new THREE.Group();
   root.name = `PoolTable_${customization.tableId}`;
@@ -85,54 +94,125 @@ export function buildPoolTable3D(
   const pocketOpt = getPocketOption(customization.pocketId);
   const decorOpt = getDecorOption(customization.decorId);
 
+  const isLow = quality === 'performance';
+  const isHighOrUltra = quality === 'high' || quality === 'ultra';
+  const isUltra = quality === 'ultra';
+
   const S = TABLE_FRAME_SPEC;
   const cushBackX = S.hl + S.cushDepth; // 1.314
   const cushBackZ = S.hw + S.cushDepth; // 0.679
 
   // =========================================================================
-  // MATERIALS
+  // 3D PBR + CUSTOM GLSL MATERIALS
   // =========================================================================
-  const feltTex = createFeltTexture(feltOpt.colorHex, feltOpt.secondaryHex ?? feltOpt.colorHex);
+  const feltPbr = getFeltPBRMaps();
+  const railPbr = getSurfacePBRMaps(railOpt.textureKind);
+  const metalPbr = getBrushedMetalPBRMaps();
+  const leatherPbr = getLeatherPBRMaps();
+
+  const feltTex = createFeltTexture(
+    feltOpt.colorHex,
+    feltOpt.secondaryHex ?? feltOpt.colorHex,
+    isHighOrUltra
+  );
   const feltMat = new THREE.MeshStandardMaterial({
     map: feltTex,
+    normalMap: isLow ? null : feltPbr.normalMap,
+    normalScale: new THREE.Vector2(isUltra ? 0.56 : 0.44, isUltra ? 0.56 : 0.44),
+    roughnessMap: isLow ? null : feltPbr.roughnessMap,
     roughness: feltOpt.roughness,
     metalness: 0.0,
+    envMapIntensity: 0.55,
   });
+  enhanceFeltMaterialWithGLSL(feltMat, feltOpt.colorHex, tableDef.keyLightHex, isHighOrUltra);
 
   const cushionClothMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(feltOpt.colorHex).multiplyScalar(0.92),
+    normalMap: isLow ? null : feltPbr.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: isLow ? null : feltPbr.roughnessMap,
     roughness: 0.88,
     metalness: 0.0,
+    envMapIntensity: 0.52,
   });
 
   const railTex = createSurfaceTexture(
     railOpt.textureKind,
     railOpt.colorHex,
-    railOpt.secondaryHex ?? tableDef.apronHex
+    railOpt.secondaryHex ?? tableDef.apronHex,
+    isHighOrUltra
   );
-  const railMat = new THREE.MeshStandardMaterial({
-    map: railTex,
-    roughness: railOpt.roughness,
-    metalness: railOpt.metalness,
-  });
+  const railClearcoat =
+    railOpt.textureKind === 'stone'
+      ? 0.14
+      : railOpt.textureKind === 'carbon'
+        ? 0.92
+        : railOpt.textureKind === 'ice' || railOpt.textureKind === 'marble'
+          ? 0.86
+          : 0.72;
+  const railMat = isLow
+    ? new THREE.MeshStandardMaterial({
+        map: railTex,
+        roughness: railOpt.roughness,
+        metalness: railOpt.metalness,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: railTex,
+        normalMap: railPbr.normalMap,
+        normalScale: new THREE.Vector2(isUltra ? 0.92 : 0.78, isUltra ? 0.92 : 0.78),
+        roughnessMap: railPbr.roughnessMap,
+        roughness: Math.max(0.28, railOpt.roughness),
+        metalness: railOpt.metalness,
+        clearcoat: railClearcoat,
+        clearcoatRoughness: railOpt.textureKind === 'carbon' ? 0.1 : 0.17,
+        envMapIntensity: isUltra ? 1.38 : 1.15,
+      });
 
   const apronMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(tableDef.apronHex),
-    roughness: Math.min(0.82, railOpt.roughness + 0.14),
+    normalMap: isLow ? null : railPbr.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: isLow ? null : railPbr.roughnessMap,
+    roughness: Math.min(0.84, railOpt.roughness + 0.16),
     metalness: railOpt.metalness,
+    envMapIntensity: 0.9,
   });
 
-  const pocketHardwareMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(pocketOpt.colorHex),
-    roughness: pocketOpt.roughness,
-    metalness: pocketOpt.metalness,
-  });
+  const pocketHardwareMat = isLow
+    ? new THREE.MeshStandardMaterial({
+        color: new THREE.Color(pocketOpt.colorHex),
+        roughness: pocketOpt.roughness,
+        metalness: pocketOpt.metalness,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(pocketOpt.colorHex),
+        normalMap: metalPbr.normalMap,
+        normalScale: new THREE.Vector2(isUltra ? 0.72 : 0.58, isUltra ? 0.72 : 0.58),
+        roughnessMap: metalPbr.roughnessMap,
+        roughness: Math.max(0.26, pocketOpt.roughness),
+        metalness: pocketOpt.metalness,
+        clearcoat: 0.34,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: isUltra ? 1.55 : 1.28,
+      });
 
-  const leatherMat = new THREE.MeshStandardMaterial({
-    color: 0x151314,
-    roughness: 0.44,
-    metalness: 0.08,
-  });
+  const leatherMat = isLow
+    ? new THREE.MeshStandardMaterial({
+        color: 0x151314,
+        roughness: 0.44,
+        metalness: 0.08,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x161415,
+        normalMap: leatherPbr.normalMap,
+        normalScale: new THREE.Vector2(isUltra ? 1.05 : 0.88, isUltra ? 1.05 : 0.88),
+        roughnessMap: leatherPbr.roughnessMap,
+        roughness: 0.58,
+        metalness: 0.05,
+        clearcoat: 0.2,
+        clearcoatRoughness: 0.38,
+        envMapIntensity: 0.95,
+      });
 
   const pocketInnerWallMat = new THREE.MeshStandardMaterial({
     color: 0x060607,
@@ -159,6 +239,8 @@ export function buildPoolTable3D(
 
   const decorMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(decorOpt.colorHex),
+    normalMap: isLow ? null : metalPbr.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     roughness: decorOpt.roughness,
     metalness: decorOpt.metalness,
     emissive: isEmissiveDecor ? new THREE.Color(decorOpt.colorHex) : new THREE.Color(0x000000),
@@ -406,6 +488,9 @@ export function buildPoolTable3D(
     color: new THREE.Color(tableDef.keyLightHex),
   });
 
+  const coneMat = isLow ? null : createLampLightConeMaterial(tableDef.keyLightHex, isUltra ? 0.068 : 0.052);
+  const coneGeo = coneMat ? new THREE.CylinderGeometry(0.145, 0.54, 1.05, 22, 1, true) : null;
+
   for (const lx of [-0.62, 0, 0.62]) {
     const shade = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.13, 18, 1, true), shadeMat);
     shade.position.set(lx, -0.075, 0);
@@ -414,6 +499,12 @@ export function buildPoolTable3D(
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 8), bulbMat);
     bulb.position.set(lx, -0.095, 0);
     lampGroup.add(bulb);
+
+    if (coneMat && coneGeo) {
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(lx, -0.65, 0);
+      lampGroup.add(cone);
+    }
   }
   root.add(lampGroup);
 
@@ -985,11 +1076,24 @@ export function buildClubRoom3D(): THREE.Group {
   const room = new THREE.Group();
   room.name = 'ClubEnvironment';
 
-  const floorTex = createSurfaceTexture('wood', '#1A1614', '#100E0D');
+  const woodPbr = getSurfacePBRMaps('wood');
+  const feltPbr = getFeltPBRMaps();
+
+  const floorTex = createSurfaceTexture('wood', '#1E1814', '#100D0B', true);
   floorTex.repeat.set(6, 6);
+  const floorNormal = woodPbr.normalMap.clone();
+  floorNormal.repeat.set(6, 6);
+  floorNormal.needsUpdate = true;
+  const floorRough = woodPbr.roughnessMap.clone();
+  floorRough.repeat.set(6, 6);
+  floorRough.needsUpdate = true;
+
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
-    roughness: 0.65,
+    normalMap: floorNormal,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughnessMap: floorRough,
+    roughness: 0.62,
     metalness: 0.08,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), floorMat);
@@ -999,7 +1103,10 @@ export function buildClubRoom3D(): THREE.Group {
   room.add(floor);
 
   const rugMat = new THREE.MeshStandardMaterial({
-    color: 0x161413,
+    color: 0x181513,
+    normalMap: feltPbr.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: feltPbr.roughnessMap,
     roughness: 0.94,
     metalness: 0.0,
   });
@@ -1010,13 +1117,18 @@ export function buildClubRoom3D(): THREE.Group {
 
   const rugTrim = new THREE.Mesh(
     new THREE.BoxGeometry(3.96, 0.006, 2.61),
-    new THREE.MeshStandardMaterial({ color: 0x4a3d28, roughness: 0.7, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({
+      color: 0x5c4b30,
+      normalMap: getBrushedMetalPBRMaps().normalMap,
+      roughness: 0.48,
+      metalness: 0.45,
+    })
   );
   rugTrim.position.y = -0.837;
   room.add(rugTrim);
 
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0x131110,
+    color: 0x141210,
     roughness: 0.88,
     metalness: 0.04,
   });
@@ -1034,9 +1146,11 @@ export function buildClubRoom3D(): THREE.Group {
   }
 
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x26201a,
-    roughness: 0.55,
-    metalness: 0.15,
+    color: 0x2a2119,
+    normalMap: woodPbr.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.52,
+    metalness: 0.16,
   });
   for (const x of [-4.2, -1.4, 1.4, 4.2]) {
     const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.8, 0.12), trimMat);

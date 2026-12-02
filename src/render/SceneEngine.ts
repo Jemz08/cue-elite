@@ -315,36 +315,90 @@ export class SceneEngine {
     this.cameraCtrl.setShakeEnabled(save.controls.cameraShake);
     this.aimVisuals.setOpacity(save.controls.guideOpacity);
 
-    if (tableChanged) this.applyTableCustomization(save.tableCustomization);
     if (cueChanged) this.setEquippedCue(save.equippedCueId);
-    if (qualityChanged) this.applyQualityPreset(save.graphics.quality);
+    if (qualityChanged) {
+      this.applyQualityPreset(save.graphics.quality, true);
+    } else if (tableChanged) {
+      this.applyTableCustomization(save.tableCustomization);
+    }
   }
 
-  applyQualityPreset(preset: QualityPreset): void {
+  private applySceneAnisotropy(targetAniso: number): void {
+    const maxCap = Math.max(1, this.renderer.capabilities.getMaxAnisotropy());
+    const aniso = Math.min(maxCap, targetAniso);
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const std = mat as unknown as Record<string, unknown>;
+        for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          const val = std[key];
+          if (val && typeof val === 'object' && 'isTexture' in val) {
+            const tex = val as THREE.Texture;
+            if (tex.anisotropy !== aniso) {
+              tex.anisotropy = aniso;
+              tex.needsUpdate = true;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  applyQualityPreset(preset: QualityPreset, rebuildTable = false): void {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    let targetAniso = 4;
+
     if (preset === 'performance') {
       this.currentPixelRatio = Math.min(dpr, 1.0);
       this.renderer.shadowMap.enabled = false;
       this.keyLight.castShadow = false;
       this.ballRenderer.setShadowsEnabled(false);
+      targetAniso = 2;
     } else if (preset === 'balanced') {
-      this.currentPixelRatio = Math.min(dpr, 1.35);
+      this.currentPixelRatio = Math.min(dpr, 1.5);
       this.renderer.shadowMap.enabled = true;
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.set(1024, 1024);
+      this.keyLight.shadow.bias = -0.0005;
+      this.keyLight.shadow.normalBias = 0.014;
       this.keyLight.shadow.map?.dispose();
       this.keyLight.shadow.map = null;
       this.ballRenderer.setShadowsEnabled(true);
-    } else {
-      this.currentPixelRatio = Math.min(dpr, 1.65);
+      targetAniso = 4;
+    } else if (preset === 'high') {
+      this.currentPixelRatio = Math.min(dpr, 2.25);
       this.renderer.shadowMap.enabled = true;
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.set(2048, 2048);
+      this.keyLight.shadow.bias = -0.00038;
+      this.keyLight.shadow.normalBias = 0.011;
       this.keyLight.shadow.map?.dispose();
       this.keyLight.shadow.map = null;
       this.ballRenderer.setShadowsEnabled(true);
+      targetAniso = 8;
+    } else {
+      // ULTRA: Full native mobile DPR up to 3.0x (min 2.0x supersampled), 4096px crisp shadows, max anisotropy
+      this.currentPixelRatio = Math.min(Math.max(dpr, 2.0), 3.0);
+      this.renderer.shadowMap.enabled = true;
+      this.keyLight.castShadow = true;
+      this.keyLight.shadow.mapSize.set(4096, 4096);
+      this.keyLight.shadow.bias = -0.00028;
+      this.keyLight.shadow.normalBias = 0.008;
+      this.keyLight.shadow.radius = 2.0;
+      this.keyLight.shadow.map?.dispose();
+      this.keyLight.shadow.map = null;
+      this.ballRenderer.setShadowsEnabled(true);
+      targetAniso = 16;
     }
 
+    this.ballRenderer.setQuality(preset);
+    if (rebuildTable) {
+      this.applyTableCustomization(this.saveSnapshot.tableCustomization);
+    }
+    this.applySceneAnisotropy(targetAniso);
     this.effects.setQuality(preset);
     this.resize();
   }
@@ -355,7 +409,8 @@ export class SceneEngine {
       this.tableGroup = null;
       this.overheadLamp = null;
     }
-    this.tableGroup = buildPoolTable3D(custom, this.physics.table);
+    const quality = this.saveSnapshot.graphics.quality;
+    this.tableGroup = buildPoolTable3D(custom, this.physics.table, quality);
     this.overheadLamp = this.tableGroup.getObjectByName('OverheadLamp') ?? null;
     this.scene.add(this.tableGroup);
 
@@ -374,8 +429,11 @@ export class SceneEngine {
       this.scene.background = this.storedRoomBg.clone();
       this.scene.fog = new THREE.FogExp2(this.storedFogColor.getHex(), 0.082);
     }
-    this.scene.environmentIntensity = lighting.envIntensity;
+    this.scene.environmentIntensity = lighting.envIntensity * (quality === 'ultra' ? 1.12 : 1.0);
 
+    const targetAniso =
+      quality === 'performance' ? 2 : quality === 'balanced' ? 4 : quality === 'high' ? 8 : 16;
+    this.applySceneAnisotropy(targetAniso);
     this.effects.applyTableTheme(tableDef);
   }
 
@@ -503,6 +561,7 @@ export class SceneEngine {
     this.aimAngle = 0; // Point straight down table at apex ball for break
     this.currentScreen = 'PLAYING';
     this.cameraCtrl.setMode('TOP_VIEW');
+    this.events.emit('audio:rackLoad', {});
   }
 
   rematch(): void {

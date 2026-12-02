@@ -11,20 +11,23 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 }
 
 /**
- * Generates crisp, memory-efficient procedural PBR color textures for all 16 balls,
+ * Generates crisp procedural PBR color textures for all 16 balls (512x256 std, 1024x512 High/Ultra),
  * worsted baize cloth, wood grain, carbon fiber, basalt, ice, marble, and celestial lacquer.
  */
-export function createBallTexture(id: BallId): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(512, 256);
+export function createBallTexture(id: BallId, highRes = true): THREE.CanvasTexture {
+  const scale = highRes ? 2 : 1;
+  const W = 512 * scale;
+  const H = 256 * scale;
+  const [canvas, ctx] = makeCanvas(W, H);
+  ctx.scale(scale, scale);
   const info = BALL_COLORS[id];
 
-  // Base cream-white resin
-  ctx.fillStyle = '#F5F2EA';
+  // Rich ivory-cream phenolic resin base with subtle micro-warmth
+  ctx.fillStyle = '#F6F3EB';
   ctx.fillRect(0, 0, 512, 256);
 
   if (id === 0) {
-    // Pro-Cup cue ball with 6 subtle burgundy alignment dots (lets player read spin!)
-    ctx.fillStyle = '#B8292F';
+    // Aramith Pro-Cup cue ball with 6 crisp burgundy spin-tracking dots (ringed for readability)
     const dots: Array<[number, number]> = [
       [128, 128],
       [384, 128],
@@ -34,39 +37,63 @@ export function createBallTexture(id: BallId): THREE.CanvasTexture {
       [256, 220],
     ];
     for (const [x, y] of dots) {
+      ctx.fillStyle = '#B8292F';
       ctx.beginPath();
-      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.arc(x, y, 10.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(85,12,16,0.38)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     }
   } else if (info.stripe) {
-    // Classic tournament center stripe band
-    ctx.fillStyle = info.primary;
+    // Classic tournament center stripe band with subtle vertical resin sheen gradient
+    const bandGrad = ctx.createLinearGradient(0, 62, 0, 194);
+    bandGrad.addColorStop(0, info.primary);
+    bandGrad.addColorStop(0.5, info.primary);
+    bandGrad.addColorStop(1, info.primary);
+    ctx.fillStyle = bandGrad;
     ctx.fillRect(0, 62, 512, 132);
     // Crisp dark micro-hairline at band edges for photoreal contrast
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fillRect(0, 61, 512, 2);
     ctx.fillRect(0, 193, 512, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, 63, 512, 1.2);
+    ctx.fillRect(0, 191.8, 512, 1.2);
   } else {
     // Solid ball color
     ctx.fillStyle = info.primary;
     ctx.fillRect(0, 0, 512, 256);
   }
 
-  // Dual opposite number medallions for visibility from every angle
+  // Dual opposite number medallions for crisp visibility from every angle
   if (id !== 0) {
     const centers = [128, 384];
     for (const cx of centers) {
-      ctx.fillStyle = '#F7F4EC';
+      // Subtle outer drop ring
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.arc(cx, 128, 36.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#F8F5EE';
       ctx.beginPath();
       ctx.arc(cx, 128, 34, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
-      ctx.fillStyle = '#121215';
-      ctx.font = '700 36px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+      // Fine inner tournament hairline ring
+      ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, 128, 30.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#101014';
+      ctx.font = '800 35px "Barlow", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(id), cx, 129);
@@ -80,60 +107,91 @@ export function createBallTexture(id: BallId): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = highRes ? 8 : 4;
   tex.needsUpdate = true;
   return tex;
 }
 
-export function createFeltTexture(primaryHex: string, secondaryHex: string): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(1024, 512);
+export function createFeltTexture(
+  primaryHex: string,
+  secondaryHex: string,
+  highRes = true
+): THREE.CanvasTexture {
+  const scale = highRes ? 2 : 1;
+  const [canvas, ctx] = makeCanvas(1024 * scale, 512 * scale);
+  ctx.scale(scale, scale);
 
-  // Base cloth tone with subtle overhead pool-lamp radial illumination falloff
-  const grad = ctx.createRadialGradient(512, 256, 60, 512, 256, 560);
+  // Base cloth tone with overhead 3-bulb championship pool-lamp illumination falloff
+  const grad = ctx.createRadialGradient(512, 256, 70, 512, 256, 575);
   grad.addColorStop(0, primaryHex);
+  grad.addColorStop(0.75, primaryHex);
   grad.addColorStop(1, secondaryHex);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Subtle worsted wool directional weave
-  ctx.fillStyle = 'rgba(255,255,255,0.022)';
-  for (let y = 0; y < 512; y += 3) {
+  // Fine worsted Simonis-style diagonal twill weave + organic wool nap mottling
+  ctx.fillStyle = 'rgba(255,255,255,0.026)';
+  for (let y = 0; y < 512; y += 2) {
     ctx.fillRect(0, y, 1024, 1);
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.03)';
-  for (let x = 0; x < 1024; x += 4) {
+  ctx.fillStyle = 'rgba(0,0,0,0.032)';
+  for (let x = 0; x < 1024; x += 3) {
     ctx.fillRect(x, 0, 1, 512);
   }
+  // Subtle organic felt nap tonal micro-dappled variation
+  for (let i = 0; i < 420; i++) {
+    const fx = (i * 197 + 31) % 1024;
+    const fy = (i * 113 + 17) % 512;
+    const r = 10 + (i % 18);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.012)' : 'rgba(0,0,0,0.016)';
+    ctx.beginPath();
+    ctx.arc(fx, fy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Soft perimeter cushion shadow (ambient occlusion along rails)
-  const borderW = 28;
+  // Subtle chalk-dust micro-wear near break line (x = 256) and foot spot (x = 768)
+  for (const [cx, cy, rad] of [
+    [256, 256, 46],
+    [768, 256, 62],
+  ] as const) {
+    const wear = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    wear.addColorStop(0, 'rgba(255,255,255,0.045)');
+    wear.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = wear;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft perimeter cushion shadow (baked AO along rails)
+  const borderW = 30;
   const topGrad = ctx.createLinearGradient(0, 0, 0, borderW);
-  topGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  topGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
   topGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = topGrad;
   ctx.fillRect(0, 0, 1024, borderW);
 
   const botGrad = ctx.createLinearGradient(0, 512, 0, 512 - borderW);
-  botGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  botGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
   botGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = botGrad;
   ctx.fillRect(0, 512 - borderW, 1024, borderW);
 
   const leftGrad = ctx.createLinearGradient(0, 0, borderW, 0);
-  leftGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  leftGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
   leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = leftGrad;
   ctx.fillRect(0, 0, borderW, 512);
 
   const rightGrad = ctx.createLinearGradient(1024, 0, 1024 - borderW, 0);
-  rightGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  rightGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
   rightGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = rightGrad;
   ctx.fillRect(1024 - borderW, 0, borderW, 512);
 
   // Regulation Head String (Baulk Line at x = 25% of playing length)
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(256, 10);
   ctx.lineTo(256, 502);
@@ -141,17 +199,17 @@ export function createFeltTexture(primaryHex: string, secondaryHex: string): THR
 
   // Head spot (x = 25%) & Foot spot (x = 75%)
   for (const sx of [256, 768]) {
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillStyle = 'rgba(255,255,255,0.52)';
     ctx.beginPath();
     ctx.arc(sx, 256, 4.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.38)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
   // Subtle center club medallion watermark (ultra-low contrast so ball visibility stays 100%)
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.065)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(512, 256, 54, 0, Math.PI * 2);
@@ -162,7 +220,7 @@ export function createFeltTexture(primaryHex: string, secondaryHex: string): THR
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = highRes ? 8 : 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -170,44 +228,68 @@ export function createFeltTexture(primaryHex: string, secondaryHex: string): THR
 export function createSurfaceTexture(
   kind: 'wood' | 'carbon' | 'stone' | 'ice' | 'marble' | 'celestial' | 'metal' | 'felt',
   primaryHex: string,
-  secondaryHex = '#111114'
+  secondaryHex = '#111114',
+  highRes = true
 ): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(512, 512);
+  const scale = highRes ? 2 : 1;
+  const [canvas, ctx] = makeCanvas(512 * scale, 512 * scale);
+  ctx.scale(scale, scale);
   ctx.fillStyle = primaryHex;
   ctx.fillRect(0, 0, 512, 512);
 
   if (kind === 'wood') {
-    for (let y = 0; y < 512; y += 2) {
-      const wave = Math.sin(y * 0.045) * 14 + Math.sin(y * 0.14) * 5;
-      ctx.strokeStyle = y % 6 === 0 ? secondaryHex : 'rgba(255,220,175,0.055)';
-      ctx.lineWidth = 1.5;
+    // Rich hand-rubbed walnut/mahogany/oak planks with cathedral grain + fine dark pores
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+    baseGrad.addColorStop(0, primaryHex);
+    baseGrad.addColorStop(0.5, primaryHex);
+    baseGrad.addColorStop(1, secondaryHex);
+    ctx.fillStyle = baseGrad;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.globalAlpha = 1;
+
+    for (let y = 0; y < 512; y += 1.8) {
+      const wave = Math.sin(y * 0.045) * 15 + Math.sin(y * 0.14) * 5;
+      ctx.strokeStyle =
+        Math.round(y) % 6 === 0
+          ? secondaryHex
+          : Math.round(y) % 4 === 0
+            ? 'rgba(0,0,0,0.16)'
+            : 'rgba(255,222,176,0.075)';
+      ctx.lineWidth = Math.round(y) % 6 === 0 ? 1.8 : 1.1;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.bezierCurveTo(170, y + wave, 340, y - wave, 512, y);
       ctx.stroke();
+    }
+    // Fine open-pore streaks for photoreal wood close-ups
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let i = 0; i < 360; i++) {
+      const px = (i * 139 + 17) % 512;
+      const py = (i * 83 + 29) % 512;
+      ctx.fillRect(px, py, 6 + (i % 14), 1);
     }
   } else if (kind === 'carbon') {
     const step = 12;
     for (let y = 0; y < 512; y += step) {
       for (let x = 0; x < 512; x += step) {
         const alt = ((x + y) / step) % 2 === 0;
-        ctx.fillStyle = alt ? 'rgba(255,255,255,0.075)' : 'rgba(0,0,0,0.28)';
+        ctx.fillStyle = alt ? 'rgba(255,255,255,0.095)' : 'rgba(0,0,0,0.32)';
         ctx.fillRect(x, y, step * 0.5, step);
-        ctx.fillStyle = alt ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.04)';
+        ctx.fillStyle = alt ? 'rgba(0,0,0,0.26)' : 'rgba(255,255,255,0.05)';
         ctx.fillRect(x + step * 0.5, y, step * 0.5, step);
       }
     }
   } else if (kind === 'stone') {
-    for (let i = 0; i < 650; i++) {
+    for (let i = 0; i < 820; i++) {
       const x = (i * 97) % 512;
       const y = (i * 151) % 512;
       const r = 3 + (i % 14);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.045)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.055)';
       ctx.fillRect(x, y, r, r * 0.7);
     }
-    // Subtle dark volcanic fracture lines
-    ctx.strokeStyle = 'rgba(234,107,44,0.16)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(234,107,44,0.2)';
+    ctx.lineWidth = 1.6;
     for (let k = 0; k < 5; k++) {
       ctx.beginPath();
       ctx.moveTo(0, 60 + k * 95);
@@ -223,28 +305,28 @@ export function createSurfaceTexture(
     g.addColorStop(1, secondaryHex);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
     ctx.lineWidth = 1.4;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 22; i++) {
       ctx.beginPath();
       ctx.moveTo((i * 73) % 512, 0);
       ctx.lineTo((i * 131 + 90) % 512, 512);
       ctx.stroke();
     }
   } else if (kind === 'marble') {
-    ctx.strokeStyle = 'rgba(218,210,235,0.18)';
+    ctx.strokeStyle = 'rgba(218,210,235,0.22)';
     ctx.lineWidth = 2.2;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       ctx.beginPath();
-      ctx.moveTo(0, i * 62);
+      ctx.moveTo(0, i * 56);
       ctx.bezierCurveTo(160, i * 50 + 48, 340, i * 70 - 40, 512, i * 58 + 20);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(167,139,250,0.12)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = 'rgba(167,139,250,0.14)';
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 7; i++) {
       ctx.beginPath();
-      ctx.moveTo(i * 90, 0);
+      ctx.moveTo(i * 80, 0);
       ctx.bezierCurveTo(i * 80 + 50, 180, i * 95 - 40, 360, i * 85 + 30, 512);
       ctx.stroke();
     }
@@ -255,14 +337,19 @@ export function createSurfaceTexture(
     g.addColorStop(1, '#0F1326');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 150; i++) {
       const x = (i * 197 + 23) % 512;
       const y = (i * 313 + 71) % 512;
-      const r = i % 7 === 0 ? 1.8 : 0.9;
-      ctx.fillStyle = i % 5 === 0 ? 'rgba(226,201,138,0.55)' : 'rgba(255,255,255,0.35)';
+      const r = i % 7 === 0 ? 1.9 : 0.9;
+      ctx.fillStyle = i % 5 === 0 ? 'rgba(226,201,138,0.62)' : 'rgba(255,255,255,0.4)';
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+    }
+  } else if (kind === 'metal') {
+    for (let y = 0; y < 512; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.065)';
+      ctx.fillRect(0, y, 512, 1);
     }
   }
 
@@ -271,7 +358,7 @@ export function createSurfaceTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
-  tex.anisotropy = 4;
+  tex.anisotropy = highRes ? 8 : 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -702,20 +789,364 @@ export function getSharedVfxNoiseTexture(): THREE.DataTexture {
   return tex;
 }
 
-/** Soft radial shadow disc placed directly under each pool ball on the felt */
+/** Grounded dual-falloff phenolic contact ambient occlusion disc under each pool ball */
 export function createContactShadowTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(128, 128);
-  const g = ctx.createRadialGradient(64, 64, 12, 64, 64, 60);
-  g.addColorStop(0, 'rgba(0,0,0,0.62)');
-  g.addColorStop(0.55, 'rgba(0,0,0,0.28)');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
+  const [canvas, ctx] = makeCanvas(256, 256);
+  const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 120);
+  g.addColorStop(0.0, 'rgba(0,0,0,0.82)');
+  g.addColorStop(0.28, 'rgba(0,0,0,0.58)');
+  g.addColorStop(0.58, 'rgba(0,0,0,0.22)');
+  g.addColorStop(0.84, 'rgba(0,0,0,0.06)');
+  g.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, 256, 256);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/* ============================================================================
+   3D TANGENT-SPACE PBR NORMAL + ROUGHNESS MAP GENERATORS (SOBEL + MIMPAPPED)
+   ============================================================================ */
+
+export interface PBRDetailMaps {
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+}
+
+function tileHash(x: number, y: number, period: number, seed: number): number {
+  const wx = ((x % period) + period) % period;
+  const wy = ((y % period) + period) % period;
+  let h = (wx * 374761393 + wy * 668265263 + seed * 1442695041) | 0;
+  h = ((h ^ (h >>> 13)) * 1274126177) | 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+function tileValueNoise(u: number, v: number, cells: number, seed: number): number {
+  const fx = u * cells;
+  const fy = v * cells;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const sx = tx * tx * (3 - 2 * tx);
+  const sy = ty * ty * (3 - 2 * ty);
+  const v00 = tileHash(x0, y0, cells, seed);
+  const v10 = tileHash(x0 + 1, y0, cells, seed);
+  const v01 = tileHash(x0, y0 + 1, cells, seed);
+  const v11 = tileHash(x0 + 1, y0 + 1, cells, seed);
+  return (v00 * (1 - sx) + v10 * sx) * (1 - sy) + (v01 * (1 - sx) + v11 * sx) * sy;
+}
+
+function tileFbm(u: number, v: number, baseCells: number, octaves: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    sum += tileValueNoise(u, v, baseCells << o, seed + o * 31) * amp;
+    norm += amp;
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+/** Converts a seamless tileable heightfield into a linear tangent-space RGB normal map */
+function buildNormalFromHeight(
+  height: Float32Array,
+  size: number,
+  strength: number,
+  repeatX: number,
+  repeatY: number
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const mask = size - 1;
+
+  const hAt = (x: number, y: number) => height[(y & mask) * size + (x & mask)];
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // 3x3 Sobel filter for crisp, artifact-free tangent-space slopes
+      const tl = hAt(x - 1, y - 1);
+      const t = hAt(x, y - 1);
+      const tr = hAt(x + 1, y - 1);
+      const l = hAt(x - 1, y);
+      const r = hAt(x + 1, y);
+      const bl = hAt(x - 1, y + 1);
+      const b = hAt(x, y + 1);
+      const br = hAt(x + 1, y + 1);
+
+      const dX = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dY = (bl + 2 * b + br) - (tl + 2 * t + tr);
+
+      let nx = -dX * strength;
+      let ny = -dY * strength;
+      let nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const idx = (y * size + x) * 4;
+      data[idx + 0] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.userData.shared = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Converts a seamless roughness field (0..1) into a linear mipmapped DataTexture */
+function buildRoughnessTex(
+  rough: Float32Array,
+  size: number,
+  repeatX: number,
+  repeatY: number
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = Math.round(Math.max(0.04, Math.min(1.0, rough[i])) * 255);
+    data[i * 4 + 0] = v;
+    data[i * 4 + 1] = v;
+    data[i * 4 + 2] = v;
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.userData.shared = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+let cachedFeltPBR: PBRDetailMaps | null = null;
+const cachedSurfacePBR = new Map<string, PBRDetailMaps>();
+let cachedMetalPBR: PBRDetailMaps | null = null;
+let cachedLeatherPBR: PBRDetailMaps | null = null;
+
+/** Worsted tournament wool twill weave normal + micro-nap roughness maps */
+export function getFeltPBRMaps(): PBRDetailMaps {
+  if (cachedFeltPBR) return cachedFeltPBR;
+  const N = 256;
+  const h = new Float32Array(N * N);
+  const r = new Float32Array(N * N);
+
+  for (let y = 0; y < N; y++) {
+    const v = y / N;
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      // Fine worsted diagonal twill + subtle cross-thread + organic wool fuzz
+      const twill = Math.sin((u * 48 + v * 48) * Math.PI * 2) * 0.28;
+      const warp = Math.sin(u * 64 * Math.PI * 2) * 0.18;
+      const weft = Math.sin(v * 64 * Math.PI * 2) * 0.14;
+      const fuzz = tileFbm(u, v, 16, 3, 17);
+      const hv = 0.5 + (twill + warp + weft) * 0.35 + (fuzz - 0.5) * 0.65;
+      h[y * N + x] = hv;
+      // Soft matte worsted wool (0.78..0.94)
+      r[y * N + x] = 0.8 + (1 - hv) * 0.14;
+    }
+  }
+
+  cachedFeltPBR = {
+    normalMap: buildNormalFromHeight(h, N, 1.35, 22, 11),
+    roughnessMap: buildRoughnessTex(r, N, 22, 11),
+  };
+  return cachedFeltPBR;
+}
+
+/** Tactile 3D surface normal + roughness maps for wood, carbon, basalt, ice, marble, celestial rails */
+export function getSurfacePBRMaps(
+  kind: 'wood' | 'carbon' | 'stone' | 'ice' | 'marble' | 'celestial' | 'metal' | 'felt'
+): PBRDetailMaps {
+  if (kind === 'felt') return getFeltPBRMaps();
+  if (kind === 'metal') return getBrushedMetalPBRMaps();
+
+  const existing = cachedSurfacePBR.get(kind);
+  if (existing) return existing;
+
+  const N = 256;
+  const h = new Float32Array(N * N);
+  const r = new Float32Array(N * N);
+
+  for (let y = 0; y < N; y++) {
+    const v = y / N;
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      let hv = 0.5;
+      let rv = 0.45;
+
+      if (kind === 'wood') {
+        // Long hardwood cathedral grain + open wood pores
+        const warp = tileFbm(u, v, 4, 3, 41) * 0.38;
+        const ring = Math.sin((v * 14 + warp * 5.2) * Math.PI * 2);
+        const fineFiber = tileValueNoise(u, v * 4, 64, 73) * 0.25;
+        const pore = tileValueNoise(u * 2, v * 8, 32, 97);
+        const poreDip = pore < 0.18 ? -0.35 : 0;
+        hv = 0.5 + ring * 0.28 + fineFiber + poreDip;
+        rv = 0.28 + (pore < 0.18 ? 0.34 : 0) + (0.5 - ring * 0.12) * 0.18;
+      } else if (kind === 'carbon') {
+        // Crisp 3K 2x2 diagonal herringbone twill weave
+        const cellX = Math.floor(u * 32);
+        const cellY = Math.floor(v * 32);
+        const phase = (cellX + cellY) % 4;
+        const fx = (u * 32) % 1;
+        const fy = (v * 32) % 1;
+        const isWarp = phase < 2;
+        const ridge = isWarp
+          ? Math.sin(fx * Math.PI) * (0.75 + 0.25 * Math.sin(fy * Math.PI))
+          : Math.sin(fy * Math.PI) * (0.75 + 0.25 * Math.sin(fx * Math.PI));
+        hv = ridge;
+        rv = isWarp ? 0.18 + (1 - ridge) * 0.22 : 0.32 + (1 - ridge) * 0.22;
+      } else if (kind === 'stone') {
+        // Chiseled volcanic basalt rock + rough mineral facets
+        const n1 = tileFbm(u, v, 8, 4, 109);
+        const crack = Math.abs(tileFbm(u, v, 4, 3, 131) - 0.5);
+        const fissure = crack < 0.04 ? -0.45 : 0;
+        hv = n1 * 0.85 + fissure;
+        rv = 0.62 + (1 - n1) * 0.28;
+      } else if (kind === 'ice') {
+        // Angular crystalline facets + frost micro-scratches
+        const facetA = Math.abs(Math.sin((u * 6 + v * 3) * Math.PI * 2));
+        const facetB = Math.abs(Math.sin((u * 4 - v * 7) * Math.PI * 2));
+        const frost = tileFbm(u, v, 12, 3, 157);
+        hv = facetA * 0.35 + facetB * 0.35 + frost * 0.3;
+        rv = 0.1 + frost * 0.26;
+      } else if (kind === 'marble') {
+        // Polished marble with subtle recessed mineral veins
+        const turb = tileFbm(u, v, 6, 4, 181);
+        const vein = Math.abs(Math.sin((u * 3 + v * 2 + turb * 3.4) * Math.PI));
+        hv = 0.72 - Math.exp(-vein * 14) * 0.42 + turb * 0.08;
+        rv = 0.14 + Math.exp(-vein * 10) * 0.28;
+      } else {
+        // Celestial satin cosmic lacquer with finely engraved micro-constellation relief
+        const n = tileFbm(u, v, 8, 3, 211);
+        const sheen = Math.sin((u * 12 - v * 12) * Math.PI * 2) * 0.1;
+        hv = 0.5 + n * 0.35 + sheen;
+        rv = 0.2 + (1 - n) * 0.22;
+      }
+
+      h[y * N + x] = hv;
+      r[y * N + x] = rv;
+    }
+  }
+
+  const strength =
+    kind === 'stone' ? 2.4 : kind === 'carbon' ? 2.1 : kind === 'wood' ? 1.55 : kind === 'ice' ? 1.7 : 1.1;
+  const rep = kind === 'carbon' ? 4 : 2;
+  const maps: PBRDetailMaps = {
+    normalMap: buildNormalFromHeight(h, N, strength, rep, rep * 0.5),
+    roughnessMap: buildRoughnessTex(r, N, rep, rep * 0.5),
+  };
+  cachedSurfacePBR.set(kind, maps);
+  return maps;
+}
+
+/** Directional brushed-brass / machined-metal micro-groove normal + roughness maps */
+export function getBrushedMetalPBRMaps(): PBRDetailMaps {
+  if (cachedMetalPBR) return cachedMetalPBR;
+  const N = 256;
+  const h = new Float32Array(N * N);
+  const r = new Float32Array(N * N);
+
+  for (let y = 0; y < N; y++) {
+    const v = y / N;
+    const rowStreak = tileValueNoise(0.25, v, 128, 307);
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const micro = tileValueNoise(u, v, 32, 311) * 0.35;
+      const patina = tileFbm(u, v, 6, 3, 313) * 0.25;
+      const hv = rowStreak * 0.55 + micro + patina * 0.3;
+      h[y * N + x] = hv;
+      // Satin brushed metallic roughness (0.20..0.44)
+      r[y * N + x] = 0.2 + (1 - rowStreak) * 0.16 + patina * 0.18;
+    }
+  }
+
+  cachedMetalPBR = {
+    normalMap: buildNormalFromHeight(h, N, 1.15, 3, 3),
+    roughnessMap: buildRoughnessTex(r, N, 3, 3),
+  };
+  return cachedMetalPBR;
+}
+
+/** Pebbled genuine saddle-leather normal + roughness maps for pocket liners & hoods */
+export function getLeatherPBRMaps(): PBRDetailMaps {
+  if (cachedLeatherPBR) return cachedLeatherPBR;
+  const N = 256;
+  const h = new Float32Array(N * N);
+  const r = new Float32Array(N * N);
+
+  // Tileable cellular Worley pebble grain (18x18 cells)
+  const cells = 18;
+  const ptsX = new Float32Array(cells * cells);
+  const ptsY = new Float32Array(cells * cells);
+  for (let cy = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++) {
+      const idx = cy * cells + cx;
+      ptsX[idx] = cx + 0.18 + tileHash(cx, cy, cells, 401) * 0.64;
+      ptsY[idx] = cy + 0.18 + tileHash(cx, cy, cells, 409) * 0.64;
+    }
+  }
+
+  for (let y = 0; y < N; y++) {
+    const fy = (y / N) * cells;
+    const baseY = Math.floor(fy);
+    for (let x = 0; x < N; x++) {
+      const fx = (x / N) * cells;
+      const baseX = Math.floor(fx);
+      let d1 = 99;
+      let d2 = 99;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = ((baseX + ox) % cells + cells) % cells;
+          const cy = ((baseY + oy) % cells + cells) % cells;
+          const idx = cy * cells + cx;
+          const px = ptsX[idx] + (baseX + ox - cx);
+          const py = ptsY[idx] + (baseY + oy - cy);
+          const dist = Math.hypot(fx - px, fy - py);
+          if (dist < d1) {
+            d2 = d1;
+            d1 = dist;
+          } else if (dist < d2) {
+            d2 = dist;
+          }
+        }
+      }
+      // Dome-shaped leather pebble ridge with crisp dark crease between pebbles
+      const edge = Math.min(1, (d2 - d1) * 3.4);
+      const micro = tileValueNoise(x / N, y / N, 64, 419) * 0.12;
+      const hv = Math.pow(edge, 0.55) * 0.88 + micro;
+      h[y * N + x] = hv;
+      // Subtle glossy pebble tops, matte creases
+      r[y * N + x] = 0.36 + (1 - edge) * 0.38;
+    }
+  }
+
+  cachedLeatherPBR = {
+    normalMap: buildNormalFromHeight(h, N, 2.25, 4, 4),
+    roughnessMap: buildRoughnessTex(r, N, 4, 4),
+  };
+  return cachedLeatherPBR;
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {

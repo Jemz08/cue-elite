@@ -499,10 +499,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
             Android Rendering &amp; Performance
           </div>
-          <div className="field-row">
-            <span style={{ color: 'var(--text-secondary)' }}>Graphics Preset</span>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {(['performance', 'balanced', 'high'] as QualityPreset[]).map((preset) => (
+          <div className="field-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ color: 'var(--text-secondary)' }}>Resolution &amp; Quality</span>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {(
+                [
+                  ['performance', 'Low'],
+                  ['balanced', 'Balanced'],
+                  ['high', 'High'],
+                  ['ultra', 'Ultra HD'],
+                ] as Array<[QualityPreset, string]>
+              ).map(([preset, label]) => (
                 <button
                   key={preset}
                   className={`btn btn-sm ${
@@ -515,11 +522,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }))
                   }
                 >
-                  {preset[0].toUpperCase() + preset.slice(1)}
+                  {label}
                 </button>
               ))}
             </div>
           </div>
+          {(() => {
+            const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+            const q = save.graphics.quality;
+            const scale =
+              q === 'performance'
+                ? Math.min(dpr, 1.0)
+                : q === 'balanced'
+                  ? Math.min(dpr, 1.5)
+                  : q === 'high'
+                    ? Math.min(dpr, 2.25)
+                    : Math.min(Math.max(dpr, 2.0), 3.0);
+            const rw = Math.round((typeof window !== 'undefined' ? window.innerWidth : 1280) * scale);
+            const rh = Math.round((typeof window !== 'undefined' ? window.innerHeight : 720) * scale);
+            const detail =
+              q === 'ultra'
+                ? '4K Shadows · 16× AF · 48-Seg Balls · Full 3D PBR'
+                : q === 'high'
+                  ? '2K Shadows · 8× AF · 40-Seg Balls · 3D PBR'
+                  : q === 'balanced'
+                    ? '1K Shadows · 4× AF · 32-Seg Balls'
+                    : 'Battery Saver · Fast Shaders';
+            return (
+              <div
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  color: 'var(--text-muted)',
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border-hairline)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ color: 'var(--accent)' }}>
+                  {rw} × {rh} ({scale.toFixed(1)}× DPR)
+                </span>
+                <span>{detail}</span>
+              </div>
+            );
+          })()}
 
           <div className="field-row">
             <span style={{ color: 'var(--text-secondary)' }}>Show FPS Counter</span>

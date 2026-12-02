@@ -49,10 +49,10 @@ export function createDefaultSaveData(): SaveData {
     ],
     tableCustomization: getDefaultTableCustomization('royal_oak'),
     audio: {
-      master: 0.85,
-      sfx: 0.9,
-      music: 0.35,
-      ambience: 0.45,
+      master: 0.88,
+      sfx: 0.92,
+      music: 0.62,
+      ambience: 0.42,
     },
     controls: {
       aimSensitivity: 1.0,
@@ -61,7 +61,7 @@ export function createDefaultSaveData(): SaveData {
       autoSwitchAimCamera: true,
     },
     graphics: {
-      quality: 'balanced',
+      quality: 'high',
       showFps: false,
     },
     career: {
@@ -264,7 +264,8 @@ export class SaveManager {
         quality:
           raw.graphics?.quality === 'performance' ||
           raw.graphics?.quality === 'balanced' ||
-          raw.graphics?.quality === 'high'
+          raw.graphics?.quality === 'high' ||
+          raw.graphics?.quality === 'ultra'
             ? raw.graphics.quality
             : defaults.graphics.quality,
         showFps: Boolean(raw.graphics?.showFps),
