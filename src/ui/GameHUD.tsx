@@ -287,6 +287,90 @@ const FullCueStickSVG: React.FC<{
     );
   }
 
+  if (cueId === 'golden_emperor') {
+    return (
+      <svg
+        viewBox="0 0 26 260"
+        preserveAspectRatio="none"
+        className="arena-full-cue-svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={shaftId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#050608" />
+            <stop offset="32%" stopColor="#23262f" />
+            <stop offset="50%" stopColor="#3b3e48" />
+            <stop offset="72%" stopColor="#14161c" />
+            <stop offset="100%" stopColor="#040507" />
+          </linearGradient>
+          <linearGradient id={tipId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#d6ccb6" />
+            <stop offset="45%" stopColor="#fffdf7" />
+            <stop offset="100%" stopColor="#cfc4ac" />
+          </linearGradient>
+          <linearGradient id={buttShadeId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#b8831f" />
+            <stop offset="45%" stopColor="#ffea9c" />
+            <stop offset="100%" stopColor="#9c6a12" />
+          </linearGradient>
+        </defs>
+
+        {/* Cream-ivory tip + pearl ferrule + twin brushed gold collars */}
+        <path
+          d="M 8.6 9.5 L 8.6 5.0 Q 8.6 2.0 13 2.0 Q 17.4 2.0 17.4 5.0 L 17.4 9.5 Z"
+          fill={`url(#${tipId})`}
+        />
+        <polygon points="8.5,9.5 17.5,9.5 17.7,16.5 8.3,16.5" fill="#faf6ee" />
+        <line x1="8.2" y1="18.2" x2="17.8" y2="18.2" stroke="#f5c451" strokeWidth="1.5" />
+        <line x1="8.1" y1="21.0" x2="17.9" y2="21.0" stroke="#ffe591" strokeWidth="1.1" />
+
+        {/* Mirror-polished black metallic shaft */}
+        <polygon points="8.2,21.5 17.8,21.5 21.6,257 4.4,257" fill={`url(#${shaftId})`} />
+
+        {/* Gold diamond filigree lattice hints */}
+        <path
+          d="M 13 42 L 16 56 L 13 70 L 10 56 Z M 13 96 L 16.5 112 L 13 128 L 9.5 112 Z M 13 156 L 17 174 L 13 192 L 9 174 Z"
+          fill="none"
+          stroke="#d9a63a"
+          strokeWidth="0.9"
+          opacity="0.72"
+        />
+
+        {/* Living coiled ivory-and-gold 3D serpent wrapping shaft */}
+        <path
+          d="M 15.5 34 Q 21.5 46 6.5 64 Q 21.5 82 6.0 104 Q 22.0 126 5.5 152 Q 22.0 178 6.5 204 Q 19.5 220 12.5 230"
+          fill="none"
+          stroke="#f5c451"
+          strokeWidth="3.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 15.5 34 Q 21.5 46 6.5 64 Q 21.5 82 6.0 104 Q 22.0 126 5.5 152 Q 22.0 178 6.5 204 Q 19.5 220 12.5 230"
+          fill="none"
+          stroke="#faf6ed"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+
+        {/* Sculpted dragon-serpent head & glowing amber eye */}
+        <polygon points="10.2,30 16.5,27 19.8,34 14.5,39 9.5,36" fill="#faf6ed" stroke="#e2ae36" strokeWidth="0.8" />
+        <line x1="10.5" y1="30" x2="6.5" y2="24" stroke="#f5c451" strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="15.2" cy="32.8" r="1.2" fill="#ffaa00" />
+
+        {/* Glowing Imperial Golden Crown & double gold butt cap rings */}
+        <path
+          d="M 8.2 246 L 7.0 237 L 10.6 241 L 13 234.5 L 15.4 241 L 19.0 237 L 17.8 246 Z"
+          fill="none"
+          stroke="#ffe591"
+          strokeWidth="1.35"
+          strokeLinejoin="round"
+        />
+        <rect x="4.6" y="250" width="16.8" height="2.4" fill={`url(#${buttShadeId})`} />
+        <rect x="4.8" y="254" width="16.4" height="2.4" fill="#ffe591" />
+      </svg>
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 26 260"

@@ -9,7 +9,12 @@ import {
 } from '../src/catalog/CuesCatalog';
 import { BALL_RADIUS, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH, TABLE_SURFACE_Y } from '../src/core/constants';
 import type { BallState } from '../src/core/types';
-import { buildCueStick3D, updateCueVisuals } from '../src/render/CueBuilder';
+import {
+  buildCueStick3D,
+  triggerCueEquipAnimation,
+  triggerCueShotReaction,
+  updateCueVisuals,
+} from '../src/render/CueBuilder';
 import {
   CUE_TOTAL_LENGTH,
   getCueEnvelopeRadiusAt,
@@ -17,6 +22,7 @@ import {
   getTableObstacleHeightAt,
   solveCuePose,
 } from '../src/render/CuePlacement';
+import { disposeObject3D } from '../src/render/ProceduralTextures';
 
 function installCanvasStub(): void {
   if (typeof globalThis.document !== 'undefined') return;
@@ -172,10 +178,10 @@ test('getMenuCuePose rests cleanly above felt, cushions, and rails with zero pen
   }
 });
 
-test('all 17 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
+test('all 18 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
   installCanvasStub();
 
-  assert.equal(CUES_CATALOG.length, 17, 'Expected 17 total cues in CUES_CATALOG');
+  assert.equal(CUES_CATALOG.length, 18, 'Expected 18 total cues in CUES_CATALOG');
   const rarities = new Set(CUES_CATALOG.map((c) => c.rarity));
   assert.ok(rarities.has('Extraordinary'), 'Missing Extraordinary rarity tier');
   assert.ok(rarities.has('Legend'), 'Missing Legend rarity tier');
@@ -293,4 +299,122 @@ test('GLITCH MONARCH cue builds solid opaque core, separate transparent MeshPhys
   for (const mat of transparentCrystalMats) {
     assert.ok(mat.transmission > 0.25, 'High preset should restore controlled transmission');
   }
+});
+
+test('GOLDEN EMPEROR cue builds separate living 3D articulated serpent with CatmullRomCurve3 wrap, instanced scales, head/jaw/fangs/tongue, zero shaft penetration, and equip/shot/idle animations', () => {
+  installCanvasStub();
+
+  const def = getCueDef('golden_emperor');
+  assert.equal(def.name, 'GOLDEN EMPEROR');
+
+  const cue = buildCueStick3D('golden_emperor');
+  const anim = cue.userData.cueAnim;
+  const rig = anim.serpentRig;
+  assert.ok(rig, 'Expected GoldenEmperorSerpentRig attached to golden_emperor cue');
+  assert.ok(rig.initialCurve instanceof THREE.CatmullRomCurve3, 'Expected CatmullRomCurve3 initial wrap path');
+
+  // Verify separate articulated 3D anatomy & Crown butt cap emblems exist
+  const requiredNames = [
+    'GoldenEmperorSerpentRig',
+    'SerpentLivingBody',
+    'SerpentHeadGroup',
+    'SerpentJawPivot',
+    'SerpentForkedTongue',
+    'SerpentEyeLeft',
+    'SerpentEyeRight',
+    'SerpentHornLeft',
+    'SerpentHornRight',
+    'SerpentUpperFangLeft',
+    'SerpentIvoryScalesInstanced',
+    'SerpentGoldCrestsInstanced',
+    'EmperorCrownFront',
+    'EmperorCrownBack',
+    'EmperorButtEndCrown',
+  ];
+  for (const name of requiredNames) {
+    assert.ok(cue.getObjectByName(name), `Missing required 3D part: ${name}`);
+  }
+
+  // Verify InstancedMesh scales and MeshPhysicalMaterial craft
+  assert.ok(rig.ivoryScalesInst instanceof THREE.InstancedMesh && rig.ivoryScalesInst.count >= 120);
+  assert.ok(rig.goldCrestInst instanceof THREE.InstancedMesh && rig.goldCrestInst.count >= 50);
+  assert.ok(rig.ivoryScalesInst.material instanceof THREE.MeshPhysicalMaterial);
+
+  // Capture baseline vertices & scale transforms
+  const posAttr = rig.bodyMesh.geometry.attributes.position as THREE.BufferAttribute;
+  const bodyBefore = new Float32Array(posAttr.array as Float32Array);
+  const scalesBefore = new Float32Array(rig.ivoryScalesInst.instanceMatrix.array);
+
+  // Step autonomous idle + curiosity + tongue flick over 6.5 seconds (delta-time driven)
+  let sawTongueFlick = false;
+  let simTime = 0;
+  for (let step = 0; step < 260; step++) {
+    simTime += 0.025;
+    updateCueVisuals(cue, 0.025, simTime, 0.0, 'high');
+    const diag = rig.getAnimDiagnostics();
+    assert.ok(
+      diag.minShaftClearance >= 0.0005,
+      `Serpent body intersected cue shaft at t=${simTime.toFixed(2)}s (clearance=${diag.minShaftClearance})`
+    );
+    if (diag.tongueExtended) sawTongueFlick = true;
+  }
+  assert.ok(sawTongueFlick, 'Expected autonomous serpent forked tongue flick during idle/curiosity cycle');
+
+  // Confirm continuous body vertices & attached instanced scales genuinely moved
+  const bodyAfter = posAttr.array as Float32Array;
+  const scalesAfter = rig.ivoryScalesInst.instanceMatrix.array;
+  let bodyMoved = false;
+  let scalesMoved = false;
+  for (let i = 0; i < bodyBefore.length; i++) {
+    if (Math.abs(bodyBefore[i] - bodyAfter[i]) > 1e-4) {
+      bodyMoved = true;
+      break;
+    }
+  }
+  for (let i = 0; i < scalesBefore.length; i++) {
+    if (Math.abs(scalesBefore[i] - scalesAfter[i]) > 1e-4) {
+      scalesMoved = true;
+      break;
+    }
+  }
+  assert.ok(bodyMoved, 'Serpent body geometry must slither smoothly over time');
+  assert.ok(scalesMoved, 'Instanced scales must move locked to the live serpentine body');
+
+  // Test Equip Wake-Up Animation (head raises, mouth opens wide, golden energy surges)
+  const idleEyeGlow = rig.getAnimDiagnostics().eyeEmissiveIntensity;
+  triggerCueEquipAnimation(cue);
+  let maxWakeJaw = 0;
+  let maxWakeRaise = 0;
+  let maxWakeEye = 0;
+  for (let step = 0; step < 90; step++) {
+    simTime += 0.025;
+    updateCueVisuals(cue, 0.025, simTime, 0.0, 'ultra');
+    const diag = rig.getAnimDiagnostics();
+    assert.ok(diag.minShaftClearance >= 0.0005, 'Equip wake animation must preserve zero shaft penetration');
+    if (diag.jawOpenRad > maxWakeJaw) maxWakeJaw = diag.jawOpenRad;
+    if (diag.headRaiseOffset > maxWakeRaise) maxWakeRaise = diag.headRaiseOffset;
+    if (diag.eyeEmissiveIntensity > maxWakeEye) maxWakeEye = diag.eyeEmissiveIntensity;
+  }
+  assert.ok(maxWakeJaw > 0.35, `Expected wake-up mouth opening > 0.35 rad, got ${maxWakeJaw.toFixed(3)}`);
+  assert.ok(maxWakeRaise > 0.005, `Expected wake-up head raise > 5mm, got ${maxWakeRaise.toFixed(4)}`);
+  assert.ok(maxWakeEye > idleEyeGlow + 0.6, 'Expected wake-up golden eye flare');
+
+  // Test Shot Reaction Animation (recoil + golden scale flash, then smooth settle)
+  triggerCueShotReaction(cue, 0.92);
+  let maxShotEye = 0;
+  for (let step = 0; step < 50; step++) {
+    simTime += 0.025;
+    updateCueVisuals(cue, 0.025, simTime, 0.0, 'high');
+    const diag = rig.getAnimDiagnostics();
+    assert.ok(diag.minShaftClearance >= 0.0005, 'Shot reaction must preserve zero shaft penetration');
+    if (diag.eyeEmissiveIntensity > maxShotEye) maxShotEye = diag.eyeEmissiveIntensity;
+  }
+  assert.ok(maxShotEye > idleEyeGlow + 0.7, 'Expected shot reaction golden eye & scale energy flare');
+  assert.equal(rig.getAnimDiagnostics().shotActive, false, 'Shot reaction should settle smoothly back to idle');
+
+  // Verify clean resource disposal when cue is unloaded
+  const parent = new THREE.Group();
+  parent.add(cue);
+  disposeObject3D(cue);
+  assert.equal(parent.children.length, 0, 'disposeObject3D must cleanly detach and release cue resources');
 });

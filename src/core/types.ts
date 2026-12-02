@@ -194,7 +194,8 @@ export type CueEffectStyle =
   | 'sakura'
   | 'abyss'
   | 'nova'
-  | 'glitch';
+  | 'glitch'
+  | 'emperor';
 
 export interface CueStats {
   power: number; // 1..10

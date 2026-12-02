@@ -1334,6 +1334,184 @@ export function createCrownEmblemTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Polished obsidian-black metallic shaft texture inlaid with sharp imperial gold diamond filigree
+ * and subtle luminous golden accent veins (matching the Golden Emperor Serpent Cue reference).
+ */
+export function createGoldenEmperorShaftTexture(): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  const [emCanvas, emCtx] = makeCanvas(512, 512);
+
+  // Mirror-deep obsidian metallic black lacquer base
+  const bg = ctx.createLinearGradient(0, 0, 512, 0);
+  bg.addColorStop(0, '#0a0b0f');
+  bg.addColorStop(0.35, '#14161e');
+  bg.addColorStop(0.65, '#0d0e13');
+  bg.addColorStop(1, '#090a0e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  emCtx.fillStyle = '#000000';
+  emCtx.fillRect(0, 0, 512, 512);
+
+  // Subtle brushed dark metal micro-lines along shaft length
+  for (let x = 0; x < 512; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x, 0, 1, 512);
+  }
+
+  // Crisp imperial gold diamond-lozenge filigree lattice (4 columns around circumference)
+  const cols = 4;
+  const rows = 4;
+  const cw = 512 / cols;
+  const rh = 512 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = (c + 0.5) * cw;
+      const cy = (r + 0.5) * rh;
+
+      // Outer elongated diamond gold filigree frame
+      for (const [target, col, lw] of [
+        [ctx, '#d4a138', 3.2],
+        [emCtx, '#f5b83d', 2.0],
+      ] as const) {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.beginPath();
+        target.moveTo(cx, cy - rh * 0.48);
+        target.lineTo(cx + cw * 0.42, cy);
+        target.lineTo(cx, cy + rh * 0.48);
+        target.lineTo(cx - cw * 0.42, cy);
+        target.closePath();
+        target.stroke();
+      }
+
+      // Inner recessed gold lozenge border
+      ctx.strokeStyle = '#9e721f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - rh * 0.34);
+      ctx.lineTo(cx + cw * 0.28, cy);
+      ctx.lineTo(cx, cy + rh * 0.34);
+      ctx.lineTo(cx - cw * 0.28, cy);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Glowing imperial gold diamond centerpiece (visible in MID SECTION close-up!)
+      for (const [target, fill] of [
+        [ctx, '#f8d474'],
+        [emCtx, '#ffbe3d'],
+      ] as const) {
+        target.fillStyle = fill;
+        target.beginPath();
+        target.moveTo(cx, cy - 13);
+        target.lineTo(cx + 9, cy);
+        target.lineTo(cx, cy + 13);
+        target.lineTo(cx - 9, cy);
+        target.closePath();
+        target.fill();
+      }
+
+      // Dark jewel core dot inside gold diamond
+      ctx.fillStyle = '#181410';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 4.5);
+      ctx.lineTo(cx + 3.2, cy);
+      ctx.lineTo(cx, cy + 4.5);
+      ctx.lineTo(cx - 3.2, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = 4;
+  emissiveMap.needsUpdate = true;
+
+  return { map, emissiveMap };
+}
+
+/**
+ * Glowing royal gold 3-point Emperor Crown emblem texture for the butt housing & butt cap medallion
+ * of the GOLDEN EMPEROR – SERPENT CUE.
+ */
+export function createGoldenEmperorCrownTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+
+  // Warm radiant imperial amber-gold aura behind the crown
+  const glow = ctx.createRadialGradient(128, 128, 12, 128, 128, 114);
+  glow.addColorStop(0, 'rgba(255, 208, 92, 0.62)');
+  glow.addColorStop(0.45, 'rgba(217, 148, 30, 0.28)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const traceCrown = () => {
+    ctx.beginPath();
+    ctx.moveTo(56, 166);
+    ctx.lineTo(36, 78);
+    ctx.lineTo(94, 116);
+    ctx.lineTo(128, 48);
+    ctx.lineTo(162, 116);
+    ctx.lineTo(220, 78);
+    ctx.lineTo(200, 166);
+    ctx.closePath();
+  };
+
+  // Outer molten amber glow stroke
+  traceCrown();
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+  ctx.lineWidth = 22;
+  ctx.stroke();
+
+  // Deep obsidian recessed interior matching BUTT DETAIL
+  traceCrown();
+  ctx.fillStyle = 'rgba(12, 10, 8, 0.92)';
+  ctx.fill();
+
+  // Sharp polished gold-white imperial crown outline
+  traceCrown();
+  ctx.strokeStyle = '#fff1be';
+  ctx.lineWidth = 9;
+  ctx.stroke();
+
+  // Royal golden base bar beneath the crown spires
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.78)';
+  ctx.fillRect(52, 180, 152, 22);
+  ctx.fillStyle = '#fff5cc';
+  ctx.fillRect(58, 185, 140, 12);
+
+  // Small bright central gold diamond gem inside the crown
+  ctx.fillStyle = '#ffd56a';
+  ctx.beginPath();
+  ctx.moveTo(128, 118);
+  ctx.lineTo(139, 134);
+  ctx.lineTo(128, 150);
+  ctx.lineTo(117, 134);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;

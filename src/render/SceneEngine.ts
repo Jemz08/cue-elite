@@ -29,7 +29,12 @@ import { MatchStateMachine } from '../rules/MatchStateMachine';
 import { AimVisuals } from './AimVisuals';
 import { BallRenderer } from './BallRenderer';
 import { CameraController } from './CameraController';
-import { buildCueStick3D, updateCueVisuals } from './CueBuilder';
+import {
+  buildCueStick3D,
+  triggerCueEquipAnimation,
+  triggerCueShotReaction,
+  updateCueVisuals,
+} from './CueBuilder';
 import { getMenuCuePose, MIN_CUE_ELEVATION, solveCuePose } from './CuePlacement';
 import { EffectsManager } from './EffectsManager';
 import { disposeObject3D } from './ProceduralTextures';
@@ -442,15 +447,21 @@ export class SceneEngine {
   }
 
   setEquippedCue(cueId: string): void {
-    if (this.activeCueId === cueId && this.activeCueMesh) return;
-    if (this.activeCueMesh) {
-      disposeObject3D(this.activeCueMesh);
-      this.activeCueMesh = null;
+    const changed = this.activeCueId !== cueId || !this.activeCueMesh;
+    if (changed) {
+      if (this.activeCueMesh) {
+        disposeObject3D(this.activeCueMesh);
+        this.activeCueMesh = null;
+      }
+      this.activeCueId = cueId;
+      this.activeCueMesh = buildCueStick3D(cueId);
+      this.activeCuePivot.add(this.activeCueMesh);
+      this.effects.prewarmForCueEffect(getCueDef(cueId).effectStyle);
     }
-    this.activeCueId = cueId;
-    this.activeCueMesh = buildCueStick3D(cueId);
-    this.activeCuePivot.add(this.activeCueMesh);
-    this.effects.prewarmForCueEffect(getCueDef(cueId).effectStyle);
+    triggerCueEquipAnimation(this.activeCueMesh);
+    if (this.showroomCueId === cueId && this.showroomCueMesh) {
+      triggerCueEquipAnimation(this.showroomCueMesh);
+    }
   }
 
   /** Set which cue is currently displayed inside the interactive 3D Cue Showroom */
@@ -469,6 +480,7 @@ export class SceneEngine {
     wrapper.add(this.showroomCueMesh);
     this.showroomCueMesh = wrapper;
     this.showroomGroup.add(wrapper);
+    triggerCueEquipAnimation(this.showroomCueMesh);
 
     this.showroomAccentLight.color.set(def.accentColor);
     this.effects.prewarmForCueEffect(def.effectStyle);
@@ -479,6 +491,7 @@ export class SceneEngine {
     this.audio.unlock();
     const def = getCueDef(this.showroomCueId || this.saveSnapshot.equippedCueId);
     this.showroomPreviewCharge = 1.0;
+    triggerCueShotReaction(this.showroomCueMesh, 0.95);
     this.effects.triggerShowroomPreview(this.showroomOrigin, def.effectStyle);
     this.events.emit('audio:cuePreview', {
       cueEffect: def.effectStyle,
@@ -691,6 +704,7 @@ export class SceneEngine {
     );
 
     if (ok) {
+      triggerCueShotReaction(this.activeCueMesh, power);
       // Reset spin gently after strike like real pool
       this.spin = { side: 0, top: 0 };
       this.isDraggingCueBall = false;
@@ -1092,6 +1106,7 @@ export class SceneEngine {
           this.pendingAI = null;
           this.pullPower = 0;
           this.cueStrikeAnim = 0.28;
+          triggerCueShotReaction(this.activeCueMesh, decision.shot.power);
           this.match.executeShot(decision.shot, { fromAI: true });
           if (this.preferredPlayCamera !== 'TOP_VIEW') {
             this.cameraCtrl.setMode('SHOT_FOLLOW');

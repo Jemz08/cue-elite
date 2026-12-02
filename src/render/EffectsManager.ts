@@ -255,6 +255,18 @@ const EFFECT_PALETTES: Record<string, EffectPalette> = {
     hasBolts: true,
     hasChargeCircle: true,
   },
+  emperor: {
+    hex: 0xf5c451,
+    hdrPrimary: [2.35, 1.62, 0.42],
+    hdrHot: [2.9, 2.35, 1.15],
+    trailHead: [2.55, 1.85, 0.58],
+    trailTail: [1.45, 0.72, 0.12],
+    burstBook: 'fire-burst',
+    groundBook: 'plasma-orb',
+    ringStyle: 1,
+    hasTrail: true,
+    hasChargeCircle: true,
+  },
 };
 
 const MAX_BURST_PARTICLES = 112;

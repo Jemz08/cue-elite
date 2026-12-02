@@ -311,6 +311,25 @@ export const CUES_CATALOG: CueDefinition[] = [
     effectStyle: 'glitch',
     isSecret: true,
   },
+  {
+    id: 'golden_emperor',
+    name: 'GOLDEN EMPEROR',
+    subtitle: 'Living Serpent Cue · Imperial Edition',
+    rarity: 'Secret',
+    description:
+      'Polished black metallic shaft inlaid with imperial gold diamond filigree and wrapped by a living 3D articulated ivory-and-gold dragon serpent that breathes, slithers, flicks its tongue, wakes on equip, and flashes golden energy on every shot.',
+    vfxSummary: 'Living 3D Articulated Serpent · Equip Wake Roar & Golden Scale Surge',
+    baseStats: { power: 9, aim: 9, spin: 9, time: 9 },
+    maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
+    unlockCost: 0,
+    unlockRequirementText: 'Imperial Serpent Edition · Unlocked',
+    minLevel: 1,
+    accentColor: '#F5C451',
+    primaryColor: '#0D0E13',
+    secondaryColor: '#F8F4EB',
+    effectStyle: 'emperor',
+    isSecret: true,
+  },
 ];
 
 export interface RarityTheme {

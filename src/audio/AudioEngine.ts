@@ -367,7 +367,8 @@ export class AudioEngine {
       cueEffect === 'sakura' ||
       cueEffect === 'abyss' ||
       cueEffect === 'nova' ||
-      cueEffect === 'glitch';
+      cueEffect === 'glitch' ||
+      cueEffect === 'emperor';
 
     const basePitch =
       cueEffect === 'eclipse'
@@ -376,21 +377,23 @@ export class AudioEngine {
           ? 68
           : cueEffect === 'venom'
             ? 92
-            : cueEffect === 'storm'
-              ? 124
-              : cueEffect === 'celestial'
-                ? 146.8
-                : cueEffect === 'glitch'
-                  ? 155.56
-                  : cueEffect === 'sakura'
-                    ? 164.8
-                    : cueEffect === 'nova'
-                      ? 174.6
-                      : cueEffect === 'solar'
-                        ? 130.8
-                        : cueEffect === 'frost'
-                          ? 196
-                          : 98;
+            : cueEffect === 'emperor'
+              ? 110
+              : cueEffect === 'storm'
+                ? 124
+                : cueEffect === 'celestial'
+                  ? 146.8
+                  : cueEffect === 'glitch'
+                    ? 155.56
+                    : cueEffect === 'sakura'
+                      ? 164.8
+                      : cueEffect === 'nova'
+                        ? 174.6
+                        : cueEffect === 'solar'
+                          ? 130.8
+                          : cueEffect === 'frost'
+                            ? 196
+                            : 98;
 
     const targetGain = (highTier ? 0.065 : 0.024) * Math.pow(p, 1.35);
     this.chargeOsc.frequency.setTargetAtTime(basePitch * (1 + p * 0.72), now, 0.05);
@@ -576,6 +579,22 @@ export class AudioEngine {
           0.14 + idx * 0.06,
           worldX,
           4600
+        );
+      });
+    } else if (cueEffect === 'emperor') {
+      // SECRET (Golden Emperor Serpent): Imperial bronze-gold gong bloom + sleek serpent hiss shimmer + warm D-major fifth!
+      this.filteredWhoosh(now, 4800, 1950, 0.19 * level, 0.28, 3.8, worldX);
+      this.tone(now, 146.83, 55, 'sine', 0.36 * level, 0.42, worldX);
+      [587.33, 880.0, 1174.66, 1760.0].forEach((freq, idx) => {
+        this.tone(
+          now + 0.014 + idx * 0.022,
+          freq,
+          freq * 1.004,
+          idx === 0 ? 'triangle' : 'sine',
+          0.082 * level,
+          0.52 + idx * 0.05,
+          worldX,
+          4200
         );
       });
     }

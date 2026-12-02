@@ -7,11 +7,17 @@ import {
   createGlitchRibbonMaterial,
 } from './GlitchCueShaders';
 import {
+  getGoldenEmperorShaftRadiusAt,
+  GoldenEmperorSerpentRig,
+} from './GoldenEmperorSerpent';
+import {
   createCrownEmblemTexture,
   createCueInlayTexture,
   createCueShaftTexture,
   createCueWrapTexture,
   createGlitchCoreTexture,
+  createGoldenEmperorCrownTexture,
+  createGoldenEmperorShaftTexture,
   getSharedVfxNoiseTexture,
 } from './ProceduralTextures';
 
@@ -129,6 +135,7 @@ export interface CueRuntimeAnimState {
     dummy: THREE.Object3D;
     mat: THREE.MeshBasicMaterial;
   };
+  serpentRig?: GoldenEmperorSerpentRig;
 }
 
 function getShaftStyle(def: CueDefinition) {
@@ -769,6 +776,246 @@ function buildGlitchMonarchCue(
 }
 
 /**
+ * Builds the bespoke GOLDEN EMPEROR – SERPENT CUE:
+ * - Polished obsidian-black metallic shaft inlaid with imperial gold diamond filigree
+ * - Ivory dome tip, pearl ferrule, twin brushed 24K gold collar bands
+ * - Sculpted Gothic-gold imperial butt housing with 4-way & end-cap glowing Crown medallions
+ * - Separate living 3D articulated GoldenEmperorSerpentRig coiled seamlessly around the cue
+ */
+function buildGoldenEmperorCue(
+  root: THREE.Group,
+  anim: CueRuntimeAnimState
+): THREE.Group {
+  const totalLength = 1.46;
+
+  const addSeg = (
+    startDist: number,
+    endDist: number,
+    rTip: number,
+    rButt: number,
+    mat: THREE.Material,
+    radialSegs = 24,
+    name?: string
+  ): THREE.Mesh => {
+    const len = endDist - startDist;
+    const geo = new THREE.CylinderGeometry(rTip, rButt, len, radialSegs);
+    geo.rotateZ(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.x = -(startDist + len * 0.5);
+    mesh.castShadow = true;
+    if (name) mesh.name = name;
+    root.add(mesh);
+    return mesh;
+  };
+
+  const addRing = (
+    xDist: number,
+    radius: number,
+    tube: number,
+    mat: THREE.Material,
+    segs = 26
+  ): THREE.Mesh => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, segs), mat);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = -xDist;
+    root.add(ring);
+    return ring;
+  };
+
+  // 1. Premium PBR Materials (MeshPhysicalMaterial — polished obsidian metal, ivory & 24K gold)
+  const ivoryTipMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xf7f2e6),
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.1,
+  });
+
+  const pearlFerruleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xfaf6ee),
+    roughness: 0.12,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+  });
+
+  const obsidianCollarMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x0b0c10),
+    roughness: 0.14,
+    metalness: 0.82,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+  });
+
+  const imperialGoldMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xf2c24b),
+    roughness: 0.15,
+    metalness: 0.95,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.06,
+    emissive: new THREE.Color(0xc48214),
+    emissiveIntensity: 0.22,
+  });
+  anim.chargeGlowMeshes.push({
+    mat: imperialGoldMat,
+    baseEmissive: 0.22,
+    boostEmissive: 0.85,
+  });
+
+  const radiantGoldRingMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xffe696),
+    emissive: new THREE.Color(0xffb82e),
+    emissiveIntensity: 1.25,
+    roughness: 0.1,
+    metalness: 0.82,
+    clearcoat: 1.0,
+  });
+  anim.chargeGlowMeshes.push({
+    mat: radiantGoldRingMat,
+    baseEmissive: 1.25,
+    boostEmissive: 2.35,
+  });
+
+  const shaftTex = createGoldenEmperorShaftTexture();
+  shaftTex.map.repeat.set(1, 3.2);
+  shaftTex.emissiveMap.repeat.set(1, 3.2);
+
+  const blackMetallicShaftMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0xffffff),
+    map: shaftTex.map,
+    emissive: new THREE.Color(0xffc342),
+    emissiveMap: shaftTex.emissiveMap,
+    emissiveIntensity: 0.42,
+    roughness: 0.16,
+    metalness: 0.72,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+  });
+  anim.chargeGlowMeshes.push({
+    mat: blackMetallicShaftMat,
+    baseEmissive: 0.42,
+    boostEmissive: 1.15,
+  });
+
+  // 2. Tip, Pearl Ferrule & Twin Gold Collar Rings (0..0.046m)
+  const tipDomeGeo = new THREE.SphereGeometry(0.0063, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  tipDomeGeo.rotateZ(-Math.PI / 2);
+  const tipDome = new THREE.Mesh(tipDomeGeo, ivoryTipMat);
+  tipDome.position.x = -0.0042;
+  tipDome.name = 'EmperorTipDome';
+  root.add(tipDome);
+  addSeg(0.0038, 0.009, 0.0062, 0.00635, ivoryTipMat, 18);
+  addSeg(0.009, 0.024, 0.00635, 0.00655, pearlFerruleMat, 20);
+  addRing(0.0245, 0.00665, 0.00075, imperialGoldMat, 22);
+  addSeg(0.025, 0.036, 0.00655, 0.0067, obsidianCollarMat, 20);
+  addRing(0.0365, 0.00685, 0.0009, radiantGoldRingMat, 22);
+  addSeg(0.037, 0.044, 0.0067, 0.00675, obsidianCollarMat, 20);
+  addRing(0.044, 0.0069, 0.00075, imperialGoldMat, 22);
+
+  // 3. Continuous Polished Black Metallic Shaft with Gold Diamond Filigree (0.044..1.318m)
+  addSeg(
+    0.044,
+    0.725,
+    getGoldenEmperorShaftRadiusAt(0.044),
+    getGoldenEmperorShaftRadiusAt(0.725),
+    blackMetallicShaftMat,
+    24,
+    'EmperorShaftUpper'
+  );
+  addRing(0.725, getGoldenEmperorShaftRadiusAt(0.725) + 0.00045, 0.00085, imperialGoldMat, 24);
+  addSeg(
+    0.725,
+    1.318,
+    getGoldenEmperorShaftRadiusAt(0.725),
+    getGoldenEmperorShaftRadiusAt(1.318),
+    blackMetallicShaftMat,
+    24,
+    'EmperorShaftLower'
+  );
+
+  // 4. Imperial Butt Housing, Gold Spear Trim, 4-Way Emperor Crowns & Glowing Butt Cap (1.318..1.460m)
+  addRing(1.318, getGoldenEmperorShaftRadiusAt(1.318) + 0.0006, 0.001, imperialGoldMat, 26);
+  addSeg(
+    1.318,
+    1.425,
+    getGoldenEmperorShaftRadiusAt(1.318),
+    getGoldenEmperorShaftRadiusAt(1.425),
+    obsidianCollarMat,
+    24,
+    'EmperorButtSleeve'
+  );
+
+  // 4 sculpted Gothic gold pointed arch ribs framing the Crown bays (matching BUTT DETAIL!)
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    const spear = new THREE.Mesh(new THREE.ConeGeometry(0.0024, 0.104, 4), imperialGoldMat);
+    spear.rotation.z = -Math.PI / 2;
+    spear.position.set(-1.372, Math.sin(a) * 0.0156, Math.cos(a) * 0.0156);
+    root.add(spear);
+  }
+
+  // Glowing 3-point Emperor Crown emblems on all 4 cardinal sides (+Z, -Z, +Y, -Y)
+  const crownTex = createGoldenEmperorCrownTexture();
+  const crownEmblemMat = new THREE.MeshBasicMaterial({
+    map: crownTex,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+
+  const crownX = -1.374;
+  const crownFaceR = 0.0159;
+  const cardinalSpecs: Array<{
+    name: string;
+    pos: [number, number, number];
+    rot: [number, number, number];
+  }> = [
+    { name: 'EmperorCrownFront', pos: [crownX, 0, crownFaceR], rot: [0, 0, -Math.PI / 2] },
+    { name: 'EmperorCrownBack', pos: [crownX, 0, -crownFaceR], rot: [Math.PI, 0, -Math.PI / 2] },
+    {
+      name: 'EmperorCrownTop',
+      pos: [crownX, crownFaceR, 0],
+      rot: [-Math.PI / 2, 0, -Math.PI / 2],
+    },
+    {
+      name: 'EmperorCrownBottom',
+      pos: [crownX, -crownFaceR, 0],
+      rot: [Math.PI / 2, 0, -Math.PI / 2],
+    },
+  ];
+  for (const cs of cardinalSpecs) {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.0148, 0.019), crownEmblemMat);
+    plate.position.set(...cs.pos);
+    plate.rotation.set(...cs.rot);
+    plate.renderOrder = 3;
+    plate.name = cs.name;
+    root.add(plate);
+  }
+
+  // Stepped gold butt cap + twin glowing golden halo rings + glowing Crown end-cap medallion
+  addRing(1.425, 0.0161, 0.0012, imperialGoldMat, 26);
+  addSeg(1.425, 1.448, 0.0158, 0.0154, imperialGoldMat, 24, 'EmperorButtCap');
+  addRing(1.434, 0.016, 0.001, radiantGoldRingMat, 26);
+  addRing(1.446, 0.0157, 0.001, radiantGoldRingMat, 26);
+  addSeg(1.448, totalLength, 0.0148, 0.0132, obsidianCollarMat, 24);
+
+  const endCapMedallion = new THREE.Mesh(new THREE.CircleGeometry(0.0112, 24), crownEmblemMat);
+  endCapMedallion.rotation.y = -Math.PI / 2;
+  endCapMedallion.position.x = -totalLength - 0.0008;
+  endCapMedallion.renderOrder = 3;
+  endCapMedallion.name = 'EmperorButtEndCrown';
+  root.add(endCapMedallion);
+
+  // 5. ATTACH SEPARATE LIVING 3D ARTICULATED GOLDEN SERPENT RIG
+  const serpentRig = new GoldenEmperorSerpentRig();
+  root.add(serpentRig.group);
+  anim.serpentRig = serpentRig;
+
+  return root;
+}
+
+/**
  * Builds museum-grade, multi-part 3D billiard cue sticks with clearcoat lacquer textures,
  * domed layered tips, precision ring joints, bespoke sculpted silhouettes, and live VFX aura rigs.
  *
@@ -793,6 +1040,9 @@ export function buildCueStick3D(cueId: string): THREE.Group {
 
   if (def.id === 'glitch_monarch') {
     return buildGlitchMonarchCue(root, anim);
+  }
+  if (def.id === 'golden_emperor') {
+    return buildGoldenEmperorCue(root, anim);
   }
 
   const totalLength = 1.46; // Official 57.5-inch tournament cue
@@ -2072,5 +2322,41 @@ export function updateCueVisuals(
     }
     gs.mesh.instanceMatrix.needsUpdate = true;
     gs.mat.opacity = Math.min(1, 0.84 + charge01 * 0.16);
+  }
+
+  // 9. Living 3D articulated Golden Emperor Serpent procedural animation
+  if (anim.serpentRig) {
+    anim.serpentRig.update(dt, elapsedTime, charge01, quality);
+  }
+}
+
+function resolveCueAnim(cueRoot: THREE.Object3D | null): CueRuntimeAnimState | undefined {
+  if (!cueRoot) return undefined;
+  let anim = cueRoot.userData.cueAnim as CueRuntimeAnimState | undefined;
+  if (!anim && cueRoot.children.length > 0) {
+    anim = cueRoot.children[0].userData.cueAnim as CueRuntimeAnimState | undefined;
+  }
+  return anim;
+}
+
+/**
+ * Fires the cue's equip wake-up animation (e.g. Golden Emperor serpent raises head,
+ * opens jaws, and sends a golden energy pulse from tail to head along its scales).
+ */
+export function triggerCueEquipAnimation(cueRoot: THREE.Object3D | null): void {
+  const anim = resolveCueAnim(cueRoot);
+  if (anim?.serpentRig) {
+    anim.serpentRig.triggerEquipWake();
+  }
+}
+
+/**
+ * Fires the cue's shot reaction animation (e.g. Golden Emperor serpent briefly recoils
+ * its head and flashes golden energy along its scales before smoothly returning to idle).
+ */
+export function triggerCueShotReaction(cueRoot: THREE.Object3D | null, power01 = 0.8): void {
+  const anim = resolveCueAnim(cueRoot);
+  if (anim?.serpentRig) {
+    anim.serpentRig.triggerShotReaction(power01);
   }
 }
