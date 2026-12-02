@@ -24,6 +24,8 @@ export class AudioEngine {
   private ambienceGain: GainNode | null = null;
   private uiGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  /** Pre-synthesized bank of 5 authentic dry woody-ceramic Belgian phenolic ball-clack impulses */
+  private phenolicClickBuffers: AudioBuffer[] = [];
 
   // Continuous tactile power-pullback charge synth (muted at rest, rises smoothly with pullback)
   private chargeOsc: OscillatorNode | null = null;
@@ -143,6 +145,7 @@ export class AudioEngine {
       limiter.connect(this.ctx.destination);
 
       this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.0);
+      this.phenolicClickBuffers = this.createPhenolicClickBank(this.ctx, 5);
       this.setupChargeSynth(this.ctx);
       this.applyVolumes();
       this.startRoomAmbience();
@@ -266,20 +269,32 @@ export class AudioEngine {
       cueEffect === 'celestial' ||
       cueEffect === 'eclipse' ||
       cueEffect === 'void' ||
-      cueEffect === 'diamond';
+      cueEffect === 'diamond' ||
+      cueEffect === 'venom' ||
+      cueEffect === 'sakura' ||
+      cueEffect === 'abyss' ||
+      cueEffect === 'nova';
 
     const basePitch =
       cueEffect === 'eclipse'
         ? 58
-        : cueEffect === 'storm'
-          ? 124
-          : cueEffect === 'celestial'
-            ? 146.8
-            : cueEffect === 'solar'
-              ? 130.8
-              : cueEffect === 'frost'
-                ? 196
-                : 98;
+        : cueEffect === 'abyss'
+          ? 68
+          : cueEffect === 'venom'
+            ? 92
+            : cueEffect === 'storm'
+              ? 124
+              : cueEffect === 'celestial'
+                ? 146.8
+                : cueEffect === 'sakura'
+                  ? 164.8
+                  : cueEffect === 'nova'
+                    ? 174.6
+                    : cueEffect === 'solar'
+                      ? 130.8
+                      : cueEffect === 'frost'
+                        ? 196
+                        : 98;
 
     const targetGain = (highTier ? 0.065 : 0.024) * Math.pow(p, 1.35);
     this.chargeOsc.frequency.setTargetAtTime(basePitch * (1 + p * 0.72), now, 0.05);
@@ -302,7 +317,7 @@ export class AudioEngine {
       this.duckMusic(0.5, 0.38);
     }
 
-    // 1. Core laminated-maple / carbon cue-tip physical thud + phenolic contact crack
+    // 1. Core laminated-maple / carbon cue-tip physical thud + chalk leather contact pop
     const bodyOsc = this.ctx.createOscillator();
     const bodyGain = this.ctx.createGain();
     bodyOsc.type = 'triangle';
@@ -321,28 +336,15 @@ export class AudioEngine {
     snapNoise.buffer = this.noiseBuffer;
     const snapBp = this.ctx.createBiquadFilter();
     snapBp.type = 'bandpass';
-    snapBp.frequency.value = (1850 + intensity * 1050) * jitter;
-    snapBp.Q.value = 2.4;
+    snapBp.frequency.value = (1650 + intensity * 950) * jitter;
+    snapBp.Q.value = 2.2;
     const snapGain = this.ctx.createGain();
     snapGain.gain.setValueAtTime(0.36 * intensity, now);
-    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
     snapNoise.connect(snapBp);
     snapBp.connect(snapGain);
     this.connectSfxPanned(snapGain, worldX);
-    snapNoise.start(now, Math.random() * 0.6, 0.045);
-
-    // Crisp phenolic cue-ball excitation ping
-    const ping = this.ctx.createOscillator();
-    const pingG = this.ctx.createGain();
-    ping.type = 'sine';
-    ping.frequency.setValueAtTime(2950 * jitter, now);
-    ping.frequency.exponentialRampToValueAtTime(2480 * jitter, now + 0.018);
-    pingG.gain.setValueAtTime(0.18 * intensity, now);
-    pingG.gain.exponentialRampToValueAtTime(0.0008, now + 0.022);
-    ping.connect(pingG);
-    this.connectSfxPanned(pingG, worldX);
-    ping.start(now);
-    ping.stop(now + 0.028);
+    snapNoise.start(now, Math.random() * 0.6, 0.042);
 
     // 2. Bespoke elemental & rarity signature audio layer
     this.playCueElementalLayer(now, intensity, cueEffect, worldX);
@@ -359,17 +361,13 @@ export class AudioEngine {
     const level = Math.max(0.25, intensity);
 
     if (cueEffect === 'gold') {
-      // Warm brushed-brass harmonic ring
       this.tone(now, 880, 865, 'sine', 0.075 * level, 0.22, worldX);
       this.tone(now, 1318.5, 1300, 'triangle', 0.04 * level, 0.16, worldX);
     } else if (cueEffect === 'cyber') {
-      // Tight titanium telemetry ping + crisp high-tech chirp
       this.tone(now, 1480, 920, 'sine', 0.09 * level, 0.09, worldX);
       this.tone(now + 0.015, 2240, 2680, 'triangle', 0.055 * level, 0.08, worldX);
     } else if (cueEffect === 'frost') {
-      // Crystalline ice-shatter chime cluster + cold misty exhale
-      const iceFreqs = [1760, 2349, 3136, 4186];
-      iceFreqs.forEach((f, idx) => {
+      [1760, 2349, 3136, 4186].forEach((f, idx) => {
         this.tone(
           now + idx * 0.014,
           f * (0.98 + Math.random() * 0.04),
@@ -382,60 +380,48 @@ export class AudioEngine {
       });
       this.filteredWhoosh(now, 2400, 6200, 0.16 * level, 0.24, 3.2, worldX);
     } else if (cueEffect === 'phoenix' || cueEffect === 'flame') {
-      // Molten fire bloom + sub-forge punch + ember crackle
       const isDragon = cueEffect === 'flame';
       this.tone(now, isDragon ? 115 : 145, 38, 'sine', (isDragon ? 0.34 : 0.24) * level, 0.22, worldX);
       this.filteredWhoosh(now, 320, isDragon ? 2600 : 2100, 0.24 * level, 0.32, 1.4, worldX);
-      // 3 crisp ember crackle pops
       for (let k = 0; k < 3; k++) {
         this.filteredWhoosh(now + 0.04 + k * 0.045, 3400, 1800, 0.09 * level, 0.04, 4.5, worldX);
       }
     } else if (cueEffect === 'spectral') {
-      // Haunting jade glass-harp harmonic fifth + breathy wisp
       this.tone(now, 587.3, 578, 'sine', 0.11 * level, 0.44, worldX);
       this.tone(now + 0.02, 880, 892, 'sine', 0.085 * level, 0.38, worldX);
       this.filteredWhoosh(now, 1400, 520, 0.14 * level, 0.34, 2.8, worldX);
     } else if (cueEffect === 'diamond') {
-      // Sparkling 4-note prismatic crystal harmonic cascade
       [1567.98, 2093.0, 2637.02, 3135.96].forEach((f, idx) => {
         this.tone(now + idx * 0.022, f, f * 1.005, 'sine', 0.085 * level, 0.36, worldX);
       });
     } else if (cueEffect === 'void') {
-      // Deep dimensional gravity warp + violet harmonic tail
       this.tone(now, 210, 54, 'sawtooth', 0.14 * level, 0.3, worldX, 520);
       this.tone(now + 0.02, 440, 392, 'sine', 0.09 * level, 0.45, worldX);
       this.filteredWhoosh(now, 900, 220, 0.18 * level, 0.36, 2.2, worldX);
     } else if (cueEffect === 'solar') {
-      // EXTRAORDINARY (Solaris Sovereign): Radiant brass sunflare + golden plasma swell + shimmer
       this.tone(now, 146.8, 73.4, 'triangle', 0.28 * level, 0.28, worldX, 650);
       this.tone(now + 0.01, 587.33, 587.33, 'triangle', 0.1 * level, 0.48, worldX, 2200);
       this.tone(now + 0.028, 880.0, 885.0, 'sine', 0.09 * level, 0.52, worldX);
       this.tone(now + 0.055, 1174.66, 1179, 'sine', 0.075 * level, 0.46, worldX);
       this.filteredWhoosh(now, 450, 3400, 0.24 * level, 0.36, 1.5, worldX);
     } else if (cueEffect === 'storm') {
-      // LEGEND (Stormbringer EX): Triple high-voltage Tesla snap + rolling thunder sub-boom!
       for (let s = 0; s < 3; s++) {
         const t = now + s * 0.028;
         this.filteredWhoosh(t, 4600 - s * 700, 1400, 0.26 * level, 0.042, 2.2, worldX);
         this.tone(t, 1900 - s * 320, 420, 'sawtooth', 0.11 * level, 0.048, worldX, 3200);
       }
-      // Rolling sub-thunder rumble
       this.tone(now + 0.015, 92, 36, 'sine', 0.36 * level, 0.42, worldX);
       this.filteredWhoosh(now + 0.03, 280, 95, 0.22 * level, 0.48, 1.0, worldX);
     } else if (cueEffect === 'celestial') {
-      // MYTHIC (Chronos Celestial): Astrolabe clockwork chime + celestial major-9th bell bloom!
-      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
-      notes.forEach((freq, idx) => {
+      [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((freq, idx) => {
         this.tone(now + idx * 0.026, freq, freq * 1.003, 'sine', 0.085 * level, 0.58, worldX);
       });
       this.tone(now, 130.81, 65.4, 'sine', 0.22 * level, 0.38, worldX);
       this.filteredWhoosh(now, 1800, 4200, 0.14 * level, 0.35, 3.0, worldX);
     } else if (cueEffect === 'eclipse') {
-      // SECRET (Eclipse Singularity): Gravitational implosion suck -> massive dark-matter sub-drop + crimson choir shimmer!
       this.filteredWhoosh(now, 240, 2600, 0.22 * level, 0.085, 2.6, worldX);
       this.tone(now + 0.02, 118, 30, 'sine', 0.44 * level, 0.55, worldX);
       this.tone(now + 0.02, 176, 52, 'sawtooth', 0.14 * level, 0.42, worldX, 460);
-      // Resonant dark-harmonic fifth + minor-ninth choir-like shimmer
       [329.63, 493.88, 622.25, 987.77].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -450,67 +436,96 @@ export class AudioEngine {
         osc.start(now + 0.035);
         osc.stop(now + 0.75);
       });
+    } else if (cueEffect === 'venom') {
+      // EXTRAORDINARY (Emerald Serpent): Jade resonant snap + coiled serpent hiss sweep + sub-bite!
+      this.filteredWhoosh(now, 5200, 2100, 0.22 * level, 0.28, 4.2, worldX);
+      this.tone(now, 155, 58, 'triangle', 0.26 * level, 0.18, worldX, 500);
+      this.tone(now + 0.015, 740, 698, 'sine', 0.095 * level, 0.34, worldX);
+      this.tone(now + 0.035, 1108.7, 1085, 'sine', 0.06 * level, 0.28, worldX);
+    } else if (cueEffect === 'sakura') {
+      // LEGEND (Sakura Katana): Crisp steel blade unsheathe shimmer + taiko sub-punch + koto Hirajoshi pluck!
+      this.filteredWhoosh(now, 2200, 6800, 0.2 * level, 0.16, 4.8, worldX);
+      this.tone(now, 128, 46, 'sine', 0.32 * level, 0.22, worldX);
+      // Japanese Hirajoshi pentatonic koto cascade (D5 - Eb5 - G5 - A5 - D6)
+      [587.33, 622.25, 783.99, 880.0, 1174.66].forEach((freq, idx) => {
+        this.tone(now + 0.018 + idx * 0.022, freq, freq * 0.996, 'triangle', 0.085 * level, 0.42, worldX, 3400);
+      });
+    } else if (cueEffect === 'abyss') {
+      // MYTHIC (Abyssal Leviathan): Deep trench sonar pulse + rolling tidal surge + crystalline ocean fifth!
+      this.tone(now, 88, 38, 'sine', 0.38 * level, 0.45, worldX);
+      this.filteredWhoosh(now, 240, 1850, 0.24 * level, 0.42, 1.8, worldX);
+      this.tone(now + 0.02, 440, 434, 'sine', 0.1 * level, 0.62, worldX);
+      this.tone(now + 0.04, 659.25, 654, 'sine', 0.08 * level, 0.56, worldX);
+      this.tone(now + 0.08, 1318.5, 1310, 'sine', 0.055 * level, 0.45, worldX);
+    } else if (cueEffect === 'nova') {
+      // SECRET (Astral Hypernova): High-energy star ignition + deep gravity kick + multi-octave aurora bloom!
+      this.filteredWhoosh(now, 680, 5800, 0.25 * level, 0.36, 2.2, worldX);
+      this.tone(now, 138, 36, 'sine', 0.42 * level, 0.5, worldX);
+      [523.25, 783.99, 987.77, 1318.51, 1567.98, 2093.0].forEach((freq, idx) => {
+        this.tone(now + 0.015 + idx * 0.02, freq, freq * 1.006, 'sine', 0.078 * level, 0.65, worldX);
+      });
     }
   }
 
-  /** Multi-modal phenolic resin ball-to-ball clack with slate-body thump on hard breaks */
+  /**
+   * Authentic Belgian phenolic resin ball-to-ball collision ("CLACK!"):
+   * Uses a pre-synthesized 5-variation woody-ceramic transient impulse bank + ultra-fast
+   * damped phenolic body knock + warm heated-slate break thump (zero artificial sine beeps!).
+   */
   playBallCollision(speed: number, worldX = 0): void {
-    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
-    if (speed < 0.06) return;
+    if (!this.ctx || !this.sfxGain || this.phenolicClickBuffers.length === 0) return;
+    if (speed < 0.05) return;
 
     const nowMs = performance.now();
-    if (nowMs - this.lastBallSoundMs < 13 && speed < 1.9) return;
+    // Rate-limit dense cluster micro-contacts without dropping crisp break cracks
+    if (nowMs - this.lastBallSoundMs < 11 && speed < 1.8) return;
     this.lastBallSoundMs = nowMs;
 
     const now = this.ctx.currentTime;
-    const norm = Math.min(1, Math.pow(speed / 5.0, 0.72));
-    // +/- 1 semitone natural organic variation kills repetitive "machine gun" sound
-    const pitchJitter = 0.94 + Math.random() * 0.12;
+    const norm = Math.min(1, Math.pow(speed / 4.8, 0.74));
 
-    // 3 authentic inharmonic phenolic resin ringing modes
-    const modes: Array<[number, number, number]> = [
-      [2980 * pitchJitter, 0.34, 0.028],
-      [5840 * pitchJitter, 0.17, 0.017],
-      [8420 * pitchJitter, 0.08, 0.011],
-    ];
-    for (const [freq, amp, decay] of modes) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.89, now + decay);
+    // Pick random acoustic take from the 5-sample phenolic bank + subtle playback rate shift
+    const buf =
+      this.phenolicClickBuffers[Math.floor(Math.random() * this.phenolicClickBuffers.length)];
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    // Slight pitch brightening on harder hits + natural +/- 6% variation
+    src.playbackRate.value = (0.94 + Math.random() * 0.12) * (0.95 + norm * 0.12);
 
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(amp * norm, now + 0.0009);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + decay);
+    // Dynamic tone shaping: soft kisses sound dry & delicate, hard cracks open full brightness!
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200 + norm * 6200;
 
-      osc.connect(g);
-      this.connectSfxPanned(g, worldX);
-      osc.start(now);
-      osc.stop(now + decay + 0.006);
+    // Subtle crisp phenolic presence shelf around 2.6 kHz
+    const peak = this.ctx.createBiquadFilter();
+    peak.type = 'peaking';
+    peak.frequency.value = 2550;
+    peak.Q.value = 1.6;
+    peak.gain.value = 3.5 * norm;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.78 * norm, now + 0.0007);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.042);
+
+    src.connect(lp);
+    lp.connect(peak);
+    peak.connect(gain);
+    this.connectSfxPanned(gain, worldX);
+    src.start(now);
+
+    // Warm woody-ceramic mid knock on medium/hard shots (gives physical mass & realism!)
+    if (speed > 0.75) {
+      const med = Math.min(1, (speed - 0.7) / 3.8);
+      const pitchJitter = 0.93 + Math.random() * 0.14;
+      this.tone(now, 640 * pitchJitter, 240, 'triangle', 0.17 * med, 0.024, worldX, 1400);
     }
 
-    // Sharp contact impulse click
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 3900 * pitchJitter;
-    bp.Q.value = 1.6;
-
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.46 * norm, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
-
-    src.connect(bp);
-    bp.connect(ng);
-    this.connectSfxPanned(ng, worldX);
-    src.start(now, Math.random() * 0.8, 0.022);
-
-    // Hard break / power collision slate-body chest punch!
-    if (speed > 2.4) {
-      const heavy = Math.min(1, (speed - 2.2) / 4.2);
-      this.tone(now, 138 * pitchJitter, 48, 'triangle', 0.22 * heavy, 0.075, worldX, 340);
+    // Hard break / power collision heated-slate table chest thump!
+    if (speed > 2.2) {
+      const heavy = Math.min(1, (speed - 2.0) / 4.2);
+      this.tone(now, 126, 44, 'sine', 0.25 * heavy, 0.07, worldX, 320);
     }
   }
 
@@ -934,6 +949,77 @@ export class AudioEngine {
       }
     }
     return ir;
+  }
+
+  /**
+   * Synthesizes a 5-variation bank of authentic Belgian phenolic resin ball-to-ball
+   * click impulses (45ms each):
+   * - <1.3ms crisp ceramic-hard Hertzian contact impulse (zero soft ramp)
+   * - Rapidly damped woody-ceramic eigenmodes (~1.75–2.25 kHz, ~3.4–4.1 kHz, ~5.6–6.4 kHz)
+   *   with short 5–11ms decay so they sound dry & physical instead of electronic sine pings!
+   * - Micro broadband ceramic snap in the first 3.5ms.
+   */
+  private createPhenolicClickBank(ctx: AudioContext, variations: number): AudioBuffer[] {
+    const bank: AudioBuffer[] = [];
+    const sr = ctx.sampleRate;
+    const dur = 0.046;
+    const len = Math.floor(sr * dur);
+
+    for (let v = 0; v < variations; v++) {
+      const buf = ctx.createBuffer(1, len, sr);
+      const data = buf.getChannelData(0);
+
+      // Slight organic variation in ball-pair resonant modes per take (anti-machine-gun)
+      const shift = 0.94 + (v / Math.max(1, variations - 1)) * 0.12;
+      const f1 = (1820 + (v % 3) * 140) * shift; // Primary woody-phenolic body mode
+      const f2 = (3520 + ((v + 1) % 3) * 210) * shift; // Ceramic shell bite
+      const f3 = (5680 + (v % 2) * 380) * shift; // Crisp top-end gloss click
+      const fBody = (780 + (v % 2) * 75) * shift; // Solid resin mass punch
+      const p1 = v * 0.7;
+      const p2 = v * 1.3;
+
+      let prevNoise = 0;
+      let prevNoise2 = 0;
+
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+
+        // 1. Ultra-sharp Hertzian contact impulse (peak at ~0.25ms, gone by 2.2ms)
+        const attack = Math.min(1, t / 0.00022);
+        const contactEnv = attack * Math.exp(-t / 0.00125);
+        const white = Math.random() * 2 - 1;
+        // Differentiated high-frequency crack + slight bandpass smoothing
+        const hpNoise = white - prevNoise * 0.65;
+        const bpNoise = hpNoise * 0.55 + prevNoise2 * 0.45;
+        prevNoise = white;
+        prevNoise2 = bpNoise;
+
+        // 2. Damped phenolic resin shell modes (ultra-short 5–10ms decay = dry real clack!)
+        const mBody = Math.sin(2 * Math.PI * fBody * t) * Math.exp(-t / 0.0062) * 0.34;
+        const m1 = Math.sin(2 * Math.PI * f1 * t + p1) * Math.exp(-t / 0.0078) * 0.52;
+        const m2 = Math.sin(2 * Math.PI * f2 * t + p2) * Math.exp(-t / 0.0046) * 0.38;
+        const m3 = Math.sin(2 * Math.PI * f3 * t) * Math.exp(-t / 0.0026) * 0.24;
+
+        // 3. Dry ceramic snap burst
+        const snap = bpNoise * Math.exp(-t / 0.0024) * 0.85;
+        const hertzImpulse = (t < 0.0005 ? 0.65 : 0) * Math.sin(Math.PI * (t / 0.0005));
+
+        const sample = (hertzImpulse + snap + mBody + m1 + m2 + m3) * attack * Math.min(1, contactEnv + 0.72);
+        // Gentle soft-clipping to keep transient dense & punchy without harsh aliasing
+        data[i] = Math.tanh(sample * 1.35) * 0.92;
+      }
+
+      // Fade last 3ms cleanly to zero
+      const fadeSamples = Math.min(len, Math.floor(sr * 0.003));
+      for (let k = 0; k < fadeSamples; k++) {
+        const idx = len - 1 - k;
+        data[idx] *= k / fadeSamples;
+      }
+
+      bank.push(buf);
+    }
+
+    return bank;
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {

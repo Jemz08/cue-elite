@@ -172,9 +172,10 @@ test('getMenuCuePose rests cleanly above felt, cushions, and rails with zero pen
   }
 });
 
-test('all 12 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
+test('all 16 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
   installCanvasStub();
 
+  assert.equal(CUES_CATALOG.length, 16, 'Expected 16 total cues in CUES_CATALOG');
   const rarities = new Set(CUES_CATALOG.map((c) => c.rarity));
   assert.ok(rarities.has('Extraordinary'), 'Missing Extraordinary rarity tier');
   assert.ok(rarities.has('Legend'), 'Missing Legend rarity tier');

@@ -132,17 +132,17 @@ export class MatchStateMachine {
     this.lastReplay = null;
     this.ballsBeforeShot = this.physics.cloneBalls();
 
-    // Break starts in kitchen (cue ball positioned on head spot, can adjust or shoot)
-    this.state.ballInHand = false;
-    this.state.kitchenOnly = true;
+    // Break starts with cue ball movable anywhere behind the head string (or full table in practice)!
+    this.state.ballInHand = true;
+    this.state.kitchenOnly = options.mode !== 'practice';
     this.transitionTo('AIMING');
 
     this.events?.emit('match:callout', {
       title: options.mode === 'practice' ? 'Practice Session' : 'Break Shot',
       subtitle:
         options.mode === 'practice'
-          ? 'Free shots, spin testing & ball placement'
-          : `${options.playerName} to break`,
+          ? 'Drag white ball anywhere or pull to shoot'
+          : `Drag white ball behind line · ${options.playerName} to break`,
       tone: 'neutral',
     });
   }
@@ -181,6 +181,30 @@ export class MatchStateMachine {
       tone: 'neutral',
     });
     return true;
+  }
+
+  /** Returns true when human player may directly drag/reposition the white cue ball */
+  canMoveCueBall(): boolean {
+    if (this.physics.hasMovingBalls()) return false;
+    if (this.state.mode !== 'practice' && this.state.activeTurn !== 0) return false;
+    if (this.state.phase === 'BALL_IN_HAND') return true;
+    return this.state.phase === 'AIMING' && (this.state.ballInHand || this.state.mode === 'practice');
+  }
+
+  /** Live in-place white cue ball positioning (e.g. break shot in kitchen or Ball-in-Hand) */
+  moveCueBallInPlace(pos: Vec2): { valid: boolean; clamped: Vec2 } {
+    const kitchenOnly = this.state.mode === 'practice' ? false : this.state.kitchenOnly;
+    const clamped = this.physics.table.clampPlacement(pos, kitchenOnly);
+    const valid = this.physics.table.isValidPlacement(
+      clamped,
+      this.physics.cloneBalls(),
+      0,
+      kitchenOnly
+    );
+    if (valid) {
+      this.physics.placeBall(0, clamped.x, clamped.z);
+    }
+    return { valid, clamped };
   }
 
   /** Enter ball placement mode (Ball-in-Hand or Practice free placement) */

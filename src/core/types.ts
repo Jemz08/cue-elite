@@ -189,7 +189,11 @@ export type CueEffectStyle =
   | 'solar'
   | 'storm'
   | 'celestial'
-  | 'eclipse';
+  | 'eclipse'
+  | 'venom'
+  | 'sakura'
+  | 'abyss'
+  | 'nova';
 
 export interface CueStats {
   power: number; // 1..10

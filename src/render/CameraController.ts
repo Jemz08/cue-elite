@@ -182,19 +182,19 @@ export class CameraController {
         context.cuePos.z + dirZ * 0.55
       );
     } else if (this.mode === 'TOP_VIEW') {
-      // Exact clean overhead broadcast Top View fitting the full 9-ft table horizontally in landscape!
+      // Exact broadcast overhead Top View framed cleanly between top scoreboard, left power bar, and right ball rail!
       const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
       const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
-      // Table outer footprint ~ 2.94m x 1.66m including corner castings & rails
-      const neededHeightX = 1.56 / Math.tan(hFovRad / 2);
-      const neededHeightZ = 0.92 / Math.tan(vFovRad / 2);
-      const fitHeight = Math.max(neededHeightX, neededHeightZ) * 1.08;
-      const zoomScale = 0.78 + this.zoomLevel * 0.44;
-      const height = Math.max(1.65, fitHeight * zoomScale);
+      // Leave clean breathing room on left/right (power slider + ball return rack) & top (scoreboard bar)
+      const neededHeightX = 1.72 / Math.tan(hFovRad / 2);
+      const neededHeightZ = 1.04 / Math.tan(vFovRad / 2);
+      const fitHeight = Math.max(neededHeightX, neededHeightZ) * 1.06;
+      const zoomScale = 0.84 + this.zoomLevel * 0.36;
+      const height = Math.max(1.82, fitHeight * zoomScale);
 
-      // Tiny +Z offset keeps camera up-vector stable without gimbal flip
-      this.targetPos.set(0, height, 0.025);
-      this.targetLook.set(0, 0, 0);
+      // Shift look target slightly toward -Z so the table sits comfortably below the top broadcast header!
+      this.targetPos.set(0, height, -0.055);
+      this.targetLook.set(0, 0, -0.075);
     } else if (this.mode === 'FREE_VIEW') {
       // 360° Free Orbit Camera centered gently between cue ball and table center for complete tactical inspection
       const pivotX = context.cuePos.x * 0.35;

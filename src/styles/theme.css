@@ -1289,6 +1289,803 @@ body,
   max-width: 92vw;
 }
 
+/* ==========================================================================
+   CLASSIC BROADCAST OVERHEAD ARENA HUD (Matches Reference 8-Ball Layout)
+   ========================================================================== */
+.hud-arena {
+  padding: calc(7px + var(--safe-top)) calc(10px + var(--safe-right))
+    calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
+}
+
+.hud-arena-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Top-Left Glossy Green Hamburger Menu Button */
+.arena-menu-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  border: 2px solid #0d4a09;
+  background: linear-gradient(180deg, #62e838 0%, #2eb81c 54%, #1f8f12 100%);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.28),
+    0 4px 12px rgba(0, 0, 0, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 110ms var(--ease-out);
+}
+
+.arena-menu-btn:active {
+  transform: scale(0.93);
+}
+
+.arena-hamburger {
+  display: flex;
+  flex-direction: column;
+  gap: 4.5px;
+  width: 22px;
+}
+
+.arena-hamburger span {
+  display: block;
+  height: 3.5px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+
+/* Center Arena Broadcast Scoreboard */
+.arena-scoreboard {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  max-width: 650px;
+}
+
+.arena-player {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.arena-player.left {
+  justify-content: flex-end;
+}
+
+.arena-player.right {
+  justify-content: flex-start;
+}
+
+.arena-player-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  max-width: 205px;
+}
+
+.arena-player.left .arena-player-info {
+  align-items: flex-end;
+}
+
+.arena-player.right .arena-player-info {
+  align-items: flex-start;
+}
+
+.arena-name-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #27344d 0%, #111829 60%, #090e1a 100%);
+  border: 1.5px solid #415274;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.arena-name-bar.left {
+  justify-content: flex-end;
+  padding-left: 26px;
+}
+
+.arena-name-bar.right {
+  justify-content: flex-start;
+  padding-right: 26px;
+}
+
+.arena-player-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arena-player:not(.active) .arena-player-name {
+  color: rgba(226, 232, 240, 0.74);
+}
+
+/* Star Level Badges */
+.arena-star-badge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+
+.arena-star-badge.player {
+  left: -9px;
+}
+
+.arena-star-badge.opponent {
+  right: -9px;
+}
+
+.arena-star-num {
+  position: absolute;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #0b1220;
+  line-height: 1;
+  padding-top: 1px;
+}
+
+.arena-star-badge.opponent .arena-star-num {
+  color: #fff5f5;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* 7 Recessed Circular Ball Wells directly under each player's name bar */
+.arena-ball-slots {
+  display: flex;
+  align-items: center;
+  gap: 3.5px;
+}
+
+.arena-ball-well {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 56%, #050a14 0%, #0d1629 72%, #1d2b44 100%);
+  border: 1.5px solid #354769;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.arena-ball-well.practice-lit {
+  background: radial-gradient(circle at 35% 32%, #86efac 0%, #22c55e 58%, #15803d 100%);
+  border-color: #bbf7d0;
+}
+
+/* Glossy 3D Mini Billiard Balls (for Top Ball Wells & Right Return Rail Rack) */
+.arena-ball-chip {
+  position: relative;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow:
+    inset -2.5px -3px 4px rgba(0, 0, 0, 0.55),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.45),
+    0 1.5px 3px rgba(0, 0, 0, 0.65);
+}
+
+.arena-ball-chip.stripe::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    #f8f6f0 0%,
+    #f8f6f0 24%,
+    transparent 24%,
+    transparent 76%,
+    #f8f6f0 76%,
+    #f8f6f0 100%
+  );
+}
+
+.arena-ball-number {
+  position: relative;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f8f6f0;
+  color: #111827;
+  font-size: 6.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* Square Avatar Frame with Live Turn-Timer Border */
+.arena-avatar-box {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #0c1424;
+  padding: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.arena-avatar-box.active {
+  box-shadow:
+    0 0 14px rgba(34, 197, 94, 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.arena-timer-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.arena-avatar-portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.arena-avatar-portrait.player {
+  background: linear-gradient(145deg, #2563eb 0%, #1d4ed8 55%, #0f172a 100%);
+}
+
+.arena-avatar-portrait.opponent {
+  background: linear-gradient(145deg, #b91c1c 0%, #7f1d1d 55%, #18181b 100%);
+}
+
+/* Center Stakes / Pot Badge with Stacked Gold Coins */
+.arena-pot-badge {
+  width: 60px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #222c42 0%, #0d1424 100%);
+  border: 1.5px solid #4c6085;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 12px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 4px;
+}
+
+.arena-coins-svg {
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+
+.arena-pot-text {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fde047;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+/* Top-Right Large 3D White Cue-Ball Spin Button */
+.arena-spin-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2.5px solid #0e1628;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #f1ede4 58%, #b9b2a4 100%);
+  box-shadow:
+    inset -3px -4px 7px rgba(0, 0, 0, 0.28),
+    inset 2px 2px 5px rgba(255, 255, 255, 0.9),
+    0 0 0 1.5px rgba(203, 213, 225, 0.45),
+    0 5px 14px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 110ms var(--ease-out);
+}
+
+.arena-spin-btn:active {
+  transform: scale(0.93);
+}
+
+.arena-spin-btn.open {
+  box-shadow:
+    0 0 0 2.5px #38bdf8,
+    0 5px 16px rgba(56, 189, 248, 0.42);
+}
+
+.arena-spin-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid #dc2626;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+}
+
+/* ==========================================================================
+   LEFT EDGE RAIL: VERTICAL CUE-POWER SLIDER (Reference Yellow->Orange->Red)
+   ========================================================================== */
+.hud-left-rail {
+  position: absolute;
+  left: calc(8px + var(--safe-left));
+  top: 53%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.hud-left-rail.disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.arena-power-shell {
+  width: 40px;
+  height: min(236px, 53vh);
+  padding: 4px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #94a3b8 0%, #475569 50%, #1e293b 100%);
+  border: 1.5px solid #090f1c;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 8px 20px rgba(0, 0, 0, 0.56);
+  touch-action: none;
+  cursor: ns-resize;
+  transition: transform 180ms var(--ease-out);
+}
+
+.arena-power-slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  background: #0d1322;
+  border: 1px solid #070b14;
+  overflow: hidden;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.arena-power-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    #fde047 0%,
+    #facc15 24%,
+    #fb923c 52%,
+    #ea580c 78%,
+    #dc2626 100%
+  );
+  pointer-events: none;
+}
+
+/* Composite-only mask gently dims un-pulled gauge portion while keeping color scale legible */
+.arena-power-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 13, 24, 0.34);
+  transform-origin: bottom;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.arena-power-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.arena-power-tick {
+  width: 100%;
+  height: 1.5px;
+  background: rgba(10, 15, 26, 0.55);
+}
+
+/* Miniature 3D Cue Stick Sliding Handle inside the Left Power Slot */
+.arena-mini-cue {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 13px;
+  height: 68px;
+  margin-left: -6.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px 6px 3px 3px;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
+  will-change: transform;
+  pointer-events: none;
+}
+
+.arena-mini-cue.settling {
+  transition: transform 260ms var(--ease-spring);
+}
+
+.mini-cue-tip {
+  width: 9px;
+  height: 5px;
+  border-radius: 4px 4px 1px 1px;
+  background: #1d4ed8;
+  border: 1px solid #0f172a;
+}
+
+.mini-cue-ferrule {
+  width: 9.5px;
+  height: 6px;
+  background: #f8fafc;
+}
+
+.mini-cue-shaft {
+  width: 10px;
+  height: 22px;
+  background: linear-gradient(90deg, #e7c996 0%, #fff2d6 45%, #c99d62 100%);
+}
+
+.mini-cue-collar {
+  width: 12px;
+  height: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+}
+
+.mini-cue-butt {
+  width: 12px;
+  flex: 1;
+  border-radius: 0 0 3px 3px;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  border-top: none;
+}
+
+.arena-fine-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 48px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1.5px solid #3c4f73;
+  background: linear-gradient(180deg, #1f2b42 0%, #0e1627 100%);
+  color: #e2e8f0;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 110ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.arena-fine-btn:active {
+  transform: scale(0.94);
+}
+
+.arena-fine-btn.active {
+  background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+  color: #0b1120;
+  border-color: #fef08a;
+}
+
+/* ==========================================================================
+   RIGHT EDGE RAIL: BLUE QUICK-CUE BUTTON + CAMERA CHIP + CHROME BALL-RETURN RACK
+   ========================================================================== */
+.hud-right-rail {
+  position: absolute;
+  right: calc(8px + var(--safe-right));
+  top: calc(62px + var(--safe-top));
+  bottom: calc(10px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.arena-cue-btn {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 2px solid #0a2d6b;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 52%, #0369a1 100%);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.28),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 110ms var(--ease-out);
+}
+
+.arena-cue-btn:active {
+  transform: scale(0.93);
+}
+
+.arena-cue-btn.open {
+  box-shadow:
+    0 0 0 2px #facc15,
+    0 4px 14px rgba(56, 189, 248, 0.45);
+}
+
+.arena-cam-chip {
+  width: 42px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1.5px solid #3c4f73;
+  background: linear-gradient(180deg, #21304d 0%, #0f172a 100%);
+  color: #e2e8f0;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.45);
+  transition: transform 110ms var(--ease-out);
+}
+
+.arena-cam-chip:active {
+  transform: scale(0.93);
+}
+
+/* Parallel Chrome Ball-Return Rail Rack */
+.arena-ball-rail {
+  position: relative;
+  width: 44px;
+  flex: 1;
+  min-height: 110px;
+  max-height: 245px;
+  margin-top: auto;
+  pointer-events: none;
+}
+
+.arena-rail-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
+}
+
+.arena-rail-balls {
+  position: absolute;
+  left: 14px;
+  right: 6px;
+  top: 24px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2.5px;
+  overflow: hidden;
+}
+
+/* Top-Right Anchored Spin Popover & Quick Cue Drawer */
+.arena-spin-popover {
+  position: absolute;
+  top: calc(64px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
+  width: 204px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transform-origin: top right;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out);
+  z-index: 25;
+}
+
+.arena-cue-drawer {
+  position: absolute;
+  top: calc(64px + var(--safe-top));
+  right: calc(58px + var(--safe-right));
+  width: min(264px, 72vw);
+  max-height: min(310px, 68vh);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform-origin: top right;
+  opacity: 1;
+  transform: scale(1) translateX(0);
+  transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out);
+  z-index: 25;
+}
+
+@starting-style {
+  .arena-spin-popover {
+    opacity: 0;
+    transform: scale(0.92) translateY(-8px);
+  }
+  .arena-cue-drawer {
+    opacity: 0;
+    transform: scale(0.94) translateX(10px);
+  }
+}
+
+.arena-pop-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.arena-spin-readout {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.arena-cue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.arena-cue-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.arena-cue-item:active {
+  transform: scale(0.98);
+}
+
+.arena-cue-item.active {
+  border-color: rgba(34, 197, 94, 0.65);
+  background: rgba(20, 83, 45, 0.32);
+}
+
+.arena-cue-swatch {
+  width: 32px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.arena-cue-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.arena-cue-name {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arena-cue-sub {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+/* Bottom Context Strip (Cleanly below table rail, zero felt overlap) */
+.hud-arena-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+}
+
+.arena-context-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #f1f5f9;
+  white-space: nowrap;
+}
+
+.arena-practice-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.arena-mini-pill {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+}
+
+.arena-callout {
+  top: calc(64px + var(--safe-top));
+}
+
 /* Compact Landscape Mobile Phones (height <= 500px) */
 @media (orientation: landscape) and (max-height: 520px) {
   .menu-shell {
@@ -1307,16 +2104,43 @@ body,
     padding: 0 11px;
   }
   .hud-root {
-    padding: calc(6px + var(--safe-top)) calc(10px + var(--safe-right))
-      calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
+    padding: calc(5px + var(--safe-top)) calc(8px + var(--safe-right))
+      calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
   }
-  .power-gauge {
-    width: 46px;
-    height: min(204px, 56vh);
+  .arena-menu-btn {
+    width: 38px;
+    height: 38px;
   }
-  .spin-ball-btn {
-    width: 40px;
-    height: 40px;
+  .arena-spin-btn {
+    width: 42px;
+    height: 42px;
+  }
+  .arena-avatar-box {
+    width: 42px;
+    height: 42px;
+  }
+  .arena-pot-badge {
+    width: 52px;
+    height: 44px;
+  }
+  .arena-ball-well {
+    width: 17px;
+    height: 17px;
+  }
+  .arena-power-shell {
+    width: 36px;
+    height: min(192px, 52vh);
+  }
+  .hud-right-rail {
+    top: calc(52px + var(--safe-top));
+  }
+  .arena-cue-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .arena-ball-rail {
+    width: 38px;
+    max-height: 190px;
   }
 }
 
@@ -1341,6 +2165,24 @@ body,
     min-height: 46px;
     background: rgba(255, 255, 255, 0.04);
   }
+  .arena-ball-slots {
+    gap: 2px;
+  }
+  .arena-ball-well {
+    width: 15px;
+    height: 15px;
+  }
+  .arena-player-info {
+    max-width: 120px;
+  }
+  .arena-avatar-box {
+    width: 38px;
+    height: 38px;
+  }
+  .arena-pot-badge {
+    width: 48px;
+    height: 42px;
+  }
   .showroom-middle {
     align-items: flex-end;
     justify-content: center;
@@ -1358,6 +2200,8 @@ body,
   .command-island,
   .callout-ribbon,
   .spin-popover,
+  .arena-spin-popover,
+  .arena-cue-drawer,
   .modal-card,
   .btn,
   .island-btn,
@@ -1367,13 +2211,17 @@ body,
   }
   .cam-seg-thumb,
   .power-cue-handle,
-  .power-cue-handle.settling {
+  .power-cue-handle.settling,
+  .arena-mini-cue,
+  .arena-mini-cue.settling {
     transition-duration: 0ms;
   }
   @starting-style {
     .command-island,
     .callout-ribbon,
     .spin-popover,
+    .arena-spin-popover,
+    .arena-cue-drawer,
     .modal-card {
       transform: none;
     }

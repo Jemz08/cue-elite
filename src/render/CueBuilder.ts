@@ -35,6 +35,7 @@ uniform float uSpeed;
 uniform float uIntensity;
 uniform float uCharge;
 uniform float uDarkCore;
+uniform float uRainbow;
 
 varying vec2 vUv;
 varying vec3 vNormalW;
@@ -57,6 +58,15 @@ void main() {
   if (energy < 0.008) discard;
 
   vec3 col = mix(uColorA, uColorB, clamp(n1 * 0.75 + uCharge * 0.35, 0.0, 1.0));
+  if (uRainbow > 0.5) {
+    float ph = vUv.y * 5.2 - uTime * 2.4 + n1 * 2.0;
+    vec3 prism = vec3(
+      1.35 + 1.1 * sin(ph),
+      1.35 + 1.1 * sin(ph + 2.094),
+      1.35 + 1.1 * sin(ph + 4.188)
+    );
+    col = mix(col, prism, 0.65);
+  }
   float cover = uDarkCore > 0.5 ? clamp(endFade * (1.0 - fresnel) * 0.32 * wisps, 0.0, 0.42) : 0.0;
   gl_FragColor = vec4(col * energy, cover);
 }
@@ -118,12 +128,20 @@ function getShaftStyle(def: CueDefinition) {
       return { style: 'celestial' as const, base: '#241D38', rough: 0.18, metal: 0.34 };
     case 'solaris_sovereign':
       return { style: 'solar' as const, base: '#DFBE86', rough: 0.14, metal: 0.18 };
+    case 'emerald_serpent':
+      return { style: 'obsidian' as const, base: '#0E2D22', rough: 0.16, metal: 0.32 };
     case 'stormbringer':
       return { style: 'storm' as const, base: '#152238', rough: 0.2, metal: 0.44 };
+    case 'sakura_katana':
+      return { style: 'maple' as const, base: '#F5DBE3', rough: 0.14, metal: 0.1 };
+    case 'abyssal_leviathan':
+      return { style: 'ice' as const, base: '#0B3544', rough: 0.14, metal: 0.36 };
     case 'chronos_celestial':
       return { style: 'celestial' as const, base: '#161E40', rough: 0.14, metal: 0.32 };
     case 'eclipse_singularity':
       return { style: 'eclipse' as const, base: '#0B0910', rough: 0.18, metal: 0.48 };
+    case 'astral_hypernova':
+      return { style: 'crystal' as const, base: '#F4F7FC', rough: 0.06, metal: 0.26 };
     default:
       return { style: 'maple' as const, base: '#E8CFA8', rough: 0.18, metal: 0.04 };
   }
@@ -144,6 +162,14 @@ function getWrapStyle(def: CueDefinition): {
     case 'voidwalker':
     case 'eclipse_singularity':
       return { kind: 'silk', base: '#110E1A', fleck: def.accentColor };
+    case 'sakura_katana':
+      return { kind: 'silk', base: '#2A0F1D', fleck: '#F9A8D4' };
+    case 'astral_hypernova':
+      return { kind: 'silk', base: '#E2E8F0', fleck: '#FDE047' };
+    case 'emerald_serpent':
+      return { kind: 'leather', base: '#092017', fleck: '#34D399' };
+    case 'abyssal_leviathan':
+      return { kind: 'leather', base: '#061B24', fleck: '#22D3EE' };
     case 'solaris_sovereign':
     case 'phoenix':
       return { kind: 'leather', base: '#2A140E', fleck: def.accentColor };
@@ -168,13 +194,17 @@ function getInlayMotif(
       return 'flame';
     case 'frost':
     case 'diamond':
+    case 'abyss':
       return 'frost';
     case 'solar':
+    case 'venom':
       return 'solar';
     case 'storm':
       return 'storm';
     case 'celestial':
     case 'void':
+    case 'sakura':
+    case 'nova':
       return 'celestial';
     case 'eclipse':
       return 'eclipse';
@@ -393,18 +423,19 @@ export function buildCueStick3D(cueId: string): THREE.Group {
   // Pro-taper clearcoat shaft (0.034..0.715)
   addSegment(0.034, 0.715, 0.00655, 0.0108, shaftMat, 24);
 
-  // Joint collar (0.715..0.768) — Eclipse Singularity uses a dramatic HOLLOW SPLIT-JOINT CAGE!
-  if (def.id === 'eclipse_singularity') {
-    // Split joint end-caps flanking an open gravitational rift (0.718..0.785)
-    addSegment(0.712, 0.726, 0.0112, 0.0124, darkSteelMat, 20);
+  // Joint collar (0.715..0.768) — Eclipse Singularity & Astral Hypernova use HOLLOW SPLIT-JOINT CAGES!
+  if (def.id === 'eclipse_singularity' || def.id === 'astral_hypernova') {
+    const isNova = def.id === 'astral_hypernova';
+    const cageMat = isNova ? chromeTrimMat : darkSteelMat;
+    addSegment(0.712, 0.726, 0.0112, 0.0124, cageMat, 20);
     addTrimRing(0.725, 0.0125, 0.0012, accentMetalMat);
-    addSegment(0.782, 0.798, 0.0128, 0.0122, darkSteelMat, 20);
+    addSegment(0.782, 0.798, 0.0128, 0.0122, cageMat, 20);
     addTrimRing(0.783, 0.0129, 0.0012, accentMetalMat);
-    // 3 thin dark-matter structural struts arching gracefully around the floating singularity core
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2;
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.0022, 0.0026), darkSteelMat);
-      strut.position.set(-0.754, Math.sin(a) * 0.0155, Math.cos(a) * 0.0155);
+    const strutCount = isNova ? 4 : 3;
+    for (let k = 0; k < strutCount; k++) {
+      const a = (k / strutCount) * Math.PI * 2;
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.0022, 0.0026), cageMat);
+      strut.position.set(-0.754, Math.sin(a) * 0.016, Math.cos(a) * 0.016);
       strut.rotation.x = a;
       root.add(strut);
     }
@@ -451,6 +482,7 @@ export function buildCueStick3D(cueId: string): THREE.Group {
     speed: number;
     intensity: number;
     darkCore?: boolean;
+    rainbow?: boolean;
   }) => {
     const len = opts.endDist - opts.startDist;
     const geo = new THREE.CylinderGeometry(opts.rStart, opts.rEnd, len, 20, 1, true);
@@ -467,6 +499,7 @@ export function buildCueStick3D(cueId: string): THREE.Group {
         uIntensity: { value: opts.intensity },
         uCharge: { value: 0 },
         uDarkCore: { value: opts.darkCore ? 1 : 0 },
+        uRainbow: { value: opts.rainbow ? 1 : 0 },
       },
       transparent: true,
       depthWrite: false,
@@ -999,6 +1032,306 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.9,
       opacity: 0.88,
     });
+  } else if (def.id === 'emerald_serpent') {
+    // EXTRAORDINARY: Sculpted 3D helical golden serpent coiling the forearm + twin fang guards + clawed jade orb!
+    const helixPts: THREE.Vector3[] = [];
+    const turns = 2.6;
+    const steps = 42;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = -0.72 - t * 0.27;
+      const a = t * turns * Math.PI * 2;
+      const r = 0.0138 + t * 0.0022;
+      helixPts.push(new THREE.Vector3(x, Math.sin(a) * r, Math.cos(a) * r));
+    }
+    const serpentCurve = new THREE.CatmullRomCurve3(helixPts);
+    const serpentCoil = new THREE.Mesh(
+      new THREE.TubeGeometry(serpentCurve, 44, 0.0023, 8, false),
+      accentMetalMat
+    );
+    root.add(serpentCoil);
+
+    // Twin curved emerald fang guards flanking the joint
+    const jadeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x10b981,
+      emissive: 0x059669,
+      emissiveIntensity: 1.15,
+      roughness: 0.08,
+      metalness: 0.12,
+      clearcoat: 1.0,
+    });
+    anim.chargeGlowMeshes.push({ mat: jadeMat, baseEmissive: 1.15, boostEmissive: 2.5 });
+
+    for (let k = 0; k < 2; k++) {
+      const sign = k === 0 ? 1 : -1;
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.0032, 0.068, 6), jadeMat);
+      fang.rotation.z = Math.PI / 2 - sign * 0.14;
+      fang.position.set(-0.74, sign * 0.0148, 0);
+      root.add(fang);
+    }
+
+    // Clawed pommel cradling a glowing jade venom orb
+    const jadeOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.0092, 1), jadeMat);
+    jadeOrb.position.x = -totalLength - 0.008;
+    root.add(jadeOrb);
+    anim.orbiters.push({ obj: jadeOrb, axis: 'x', speed: 1.55 });
+
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.0022, 0.024, 5), accentMetalMat);
+      claw.rotation.z = Math.PI / 2;
+      claw.position.set(-totalLength - 0.002, Math.sin(a) * 0.0098, Math.cos(a) * 0.0098);
+      root.add(claw);
+    }
+
+    attachAuraSheath({
+      startDist: 0.1,
+      endDist: 1.42,
+      rStart: 0.0102,
+      rEnd: 0.0206,
+      colorA: [0.18, 2.25, 1.15],
+      colorB: [1.85, 2.15, 0.45],
+      speed: 1.25,
+      intensity: 0.68,
+    });
+    attachOrbitingMotes({ count: 28, colorHex: 0x34d399, size: 0.0155, speed: 1.45, opacity: 0.82 });
+  } else if (def.id === 'sakura_katana') {
+    // LEGEND: Sculpted brass & obsidian Tsuba sword guard + diamond Tsuka-ito handle bands + sakura blossom halo!
+    const tsubaGroup = new THREE.Group();
+    tsubaGroup.position.x = -0.74;
+    root.add(tsubaGroup);
+
+    // Octagonal obsidian guard plate
+    const tsubaPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0235, 0.0235, 0.006, 8),
+      darkSteelMat
+    );
+    tsubaPlate.rotation.z = Math.PI / 2;
+    tsubaGroup.add(tsubaPlate);
+
+    // Engraved rose-brass outer Tsuba rim
+    const tsubaRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.0238, 0.0018, 8, 24),
+      accentMetalMat
+    );
+    tsubaRim.rotation.y = Math.PI / 2;
+    tsubaGroup.add(tsubaRim);
+
+    // Twin sculpted Habaki blade collars forward of the Tsuba
+    addTrimRing(0.718, 0.0148, 0.0022, accentMetalMat, 22);
+    addTrimRing(0.695, 0.0138, 0.0014, chromeTrimMat, 22);
+
+    // Subtle criss-cross gold Menuki diamond bands along the Tsuka-ito wrap
+    for (let i = 0; i < 6; i++) {
+      const d = 0.99 + i * 0.052;
+      const ring = addTrimRing(d, 0.0161 + i * 0.00018, 0.0011, accentMetalMat, 20);
+      ring.rotation.x = i % 2 === 0 ? 0.36 : -0.36;
+    }
+
+    // Floating holographic cherry-blossom rune aura behind the Tsuba
+    const sakuraHaloMat = createRuneRingMaterial({
+      color: [2.45, 0.72, 1.38],
+      hot: [2.9, 2.05, 2.25],
+      style: 1,
+    });
+    const sakuraHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.084), sakuraHaloMat);
+    sakuraHalo.rotation.y = Math.PI / 2;
+    sakuraHalo.position.x = -0.742;
+    sakuraHalo.renderOrder = 7;
+    sakuraHalo.userData.isAuraVfx = true;
+    root.add(sakuraHalo);
+    anim.runeMats.push(sakuraHaloMat);
+    anim.orbiters.push({ obj: sakuraHalo, axis: 'x', speed: -0.95 });
+
+    // Rose-quartz Kashira pommel jewel
+    const kashiraMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfce7f3,
+      emissive: 0xf472b6,
+      emissiveIntensity: 1.15,
+      roughness: 0.08,
+      metalness: 0.1,
+      clearcoat: 1.0,
+    });
+    const kashira = new THREE.Mesh(new THREE.OctahedronGeometry(0.0085, 0), kashiraMat);
+    kashira.position.x = -totalLength - 0.005;
+    root.add(kashira);
+    anim.orbiters.push({ obj: kashira, axis: 'x', speed: 1.2 });
+    anim.chargeGlowMeshes.push({ mat: kashiraMat, baseEmissive: 1.15, boostEmissive: 2.4 });
+
+    attachAuraSheath({
+      startDist: 0.08,
+      endDist: 1.42,
+      rStart: 0.0102,
+      rEnd: 0.0205,
+      colorA: [2.4, 0.65, 1.35],
+      colorB: [2.8, 1.75, 1.95],
+      speed: 1.1,
+      intensity: 0.72,
+    });
+    attachOrbitingMotes({ count: 32, colorHex: 0xf9a8d4, size: 0.0165, speed: 1.15, opacity: 0.86 });
+  } else if (def.id === 'abyssal_leviathan') {
+    // MYTHIC: 3-prong sculpted trident fin blades + glowing aqua coral ribs + caged levitating Abyssal Pearl!
+    const aquaMat = new THREE.MeshPhysicalMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 1.35,
+      roughness: 0.06,
+      metalness: 0.15,
+      clearcoat: 1.0,
+    });
+    anim.chargeGlowMeshes.push({ mat: aquaMat, baseEmissive: 1.35, boostEmissive: 2.8 });
+
+    // 3 swept bioluminescent trident crest blades around the joint
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.0044, 0.125, 4), accentMetalMat);
+      fin.rotation.z = -Math.PI / 2;
+      fin.scale.set(1, 1, 0.45);
+      fin.position.set(-0.77, Math.sin(a) * 0.0175, Math.cos(a) * 0.0175);
+      fin.rotation.x = a;
+      root.add(fin);
+
+      const coreRib = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.0022, 0.0022), aquaMat);
+      coreRib.position.set(-0.77, Math.sin(a) * 0.0156, Math.cos(a) * 0.0156);
+      root.add(coreRib);
+    }
+
+    // Bioluminescent tidal ring rotating around forearm
+    const tidalRing = addTrimRing(0.84, 0.0195, 0.0014, aquaMat, 26);
+    tidalRing.rotation.x = 0.42;
+    anim.orbiters.push({ obj: tidalRing, axis: 'x', speed: 1.65 });
+
+    // Floating holographic deep-sea rune halo
+    const abyssHaloMat = createRuneRingMaterial({
+      color: [0.18, 1.95, 2.55],
+      hot: [1.35, 2.75, 2.95],
+      style: 0,
+    });
+    const abyssHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.088), abyssHaloMat);
+    abyssHalo.rotation.y = Math.PI / 2;
+    abyssHalo.position.x = -0.74;
+    abyssHalo.renderOrder = 7;
+    abyssHalo.userData.isAuraVfx = true;
+    root.add(abyssHalo);
+    anim.runeMats.push(abyssHaloMat);
+    anim.orbiters.push({ obj: abyssHalo, axis: 'x', speed: 1.05 });
+
+    // Levitating Abyssal Pearl caged inside 3 curved silver trident prongs at butt cap
+    const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 18, 14), aquaMat);
+    pearl.position.x = -totalLength - 0.011;
+    root.add(pearl);
+    anim.orbiters.push({
+      obj: pearl,
+      axis: 'x',
+      speed: -1.4,
+      bobAmp: 0.0026,
+      bobFreq: 2.8,
+      baseX: -totalLength - 0.011,
+      phase: 0,
+    });
+
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const prong = new THREE.Mesh(new THREE.ConeGeometry(0.0024, 0.032, 5), chromeTrimMat);
+      prong.rotation.z = Math.PI / 2;
+      prong.position.set(-totalLength - 0.006, Math.sin(a) * 0.0115, Math.cos(a) * 0.0115);
+      root.add(prong);
+    }
+
+    attachAuraSheath({
+      startDist: 0.08,
+      endDist: 1.43,
+      rStart: 0.0104,
+      rEnd: 0.0215,
+      colorA: [0.15, 1.85, 2.5],
+      colorB: [0.45, 2.65, 2.2],
+      speed: 1.35,
+      intensity: 0.78,
+    });
+    attachOrbitingMotes({ count: 32, colorHex: 0x67e8f9, size: 0.016, speed: 1.45, opacity: 0.85 });
+  } else if (def.id === 'astral_hypernova') {
+    // SECRET: Pulsing miniature White-Gold Star Core inside split-joint cage + 4 platinum starlight blades
+    // + orbiting diamond prism satellites + full Prismatic Rainbow-Gold Fresnel Aura!
+    const coreX = -0.754;
+
+    const starCoreMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      emissive: 0xfff3c4,
+      emissiveIntensity: 2.1,
+      roughness: 0.04,
+      metalness: 0.0,
+      clearcoat: 1.0,
+    });
+    const starCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.0095, 1), starCoreMat);
+    starCore.position.x = coreX;
+    root.add(starCore);
+    anim.orbiters.push({ obj: starCore, axis: 'x', speed: 2.3 });
+    anim.chargeGlowMeshes.push({ mat: starCoreMat, baseEmissive: 2.1, boostEmissive: 3.6 });
+
+    // Radiant golden-prismatic supernova halo around the core
+    const novaHaloMat = createRuneRingMaterial({
+      color: [2.6, 1.95, 0.75],
+      hot: [2.95, 2.85, 2.65],
+      style: 1,
+    });
+    const novaHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.092, 0.092), novaHaloMat);
+    novaHalo.position.x = coreX;
+    novaHalo.rotation.set(0.38, Math.PI / 2 - 0.18, 0.25);
+    novaHalo.renderOrder = 8;
+    novaHalo.userData.isAuraVfx = true;
+    root.add(novaHalo);
+    anim.runeMats.push(novaHaloMat);
+    anim.orbiters.push({ obj: novaHalo, axis: 'x', speed: 1.9 });
+
+    // 4 sweeping platinum energy wings flanking the forearm
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.0036, 0.115, 4), chromeTrimMat);
+      blade.rotation.z = -Math.PI / 2;
+      blade.position.set(-0.855, Math.sin(a) * 0.0165, Math.cos(a) * 0.0165);
+      root.add(blade);
+    }
+
+    // Twin orbiting prismatic diamond satellites circling the butt sleeve
+    const satPivot = new THREE.Group();
+    satPivot.position.x = -1.35;
+    root.add(satPivot);
+    const satMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.45,
+      roughness: 0.05,
+      metalness: 0.2,
+      clearcoat: 1.0,
+    });
+    anim.chargeGlowMeshes.push({ mat: satMat, baseEmissive: 1.45, boostEmissive: 2.9 });
+
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      const sat = new THREE.Mesh(new THREE.OctahedronGeometry(0.0044, 0), satMat);
+      sat.position.set((k % 2 === 0 ? 1 : -1) * 0.016, Math.sin(a) * 0.023, Math.cos(a) * 0.023);
+      satPivot.add(sat);
+      anim.orbiters.push({ obj: sat, axis: 'y', speed: 3.1 });
+    }
+    anim.orbiters.push({ obj: satPivot, axis: 'x', speed: -1.65 });
+
+    // Glowing counter-rotating starlight ring
+    const novaRing = addTrimRing(0.754, 0.0225, 0.0012, accentMetalMat, 28);
+    novaRing.rotation.x = -0.45;
+    anim.orbiters.push({ obj: novaRing, axis: 'x', speed: -2.2 });
+
+    attachAuraSheath({
+      startDist: 0.06,
+      endDist: 1.44,
+      rStart: 0.0108,
+      rEnd: 0.0226,
+      colorA: [2.5, 2.0, 0.9],
+      colorB: [1.3, 2.35, 2.85],
+      speed: 1.65,
+      intensity: 0.88,
+      rainbow: true,
+    });
+    attachOrbitingMotes({ count: 36, colorHex: 0xfef08a, size: 0.017, speed: 1.75, opacity: 0.9 });
   }
 
   return root;

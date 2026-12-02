@@ -133,11 +133,11 @@ export class BilliardsPhysics {
         (this.config.maxShotSpeed - this.config.minShotSpeed) * curvedPower) *
       powerScale;
 
-    // Slight realistic cue-tip squirt deflection for extreme side spin
+    // Low-deflection tournament shaft: cue ball always launches dead-true along the aimed guide line!
+    // Side spin still produces authentic cushion rebound english and gentle cloth swerve.
     const side = Math.max(-1, Math.min(1, shot.spin.side)) * spinScale;
     const top = Math.max(-1, Math.min(1, shot.spin.top)) * spinScale;
-    const squirtAngle = -side * 0.008 * clampedPower;
-    const launchAngle = shot.angle + squirtAngle;
+    const launchAngle = shot.angle;
 
     const dirX = Math.cos(launchAngle);
     const dirZ = Math.sin(launchAngle);

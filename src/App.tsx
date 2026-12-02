@@ -5,6 +5,7 @@ import { getDefaultTableCustomization } from './catalog/TablesCatalog';
 import type {
   AIDifficulty,
   ActiveScreen,
+  BallId,
   MatchState,
   SaveData,
   SpinInput,
@@ -83,9 +84,10 @@ export const App: React.FC = () => {
   screenRef.current = screen;
 
   const [matchState, setMatchState] = useState<MatchState | null>(null);
+  const [pocketedOrder, setPocketedOrder] = useState<BallId[]>([]);
   const [spin, setSpin] = useState<SpinInput>({ side: 0, top: 0 });
   const [fineAim, setFineAim] = useState(false);
-  const [cameraSelection, setCameraSelection] = useState<PlayCameraSelection>('AIM');
+  const [cameraSelection, setCameraSelection] = useState<PlayCameraSelection>('TOP_VIEW');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPortrait, setIsPortrait] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
@@ -144,6 +146,9 @@ export const App: React.FC = () => {
       onMatchStateChange: (nextState) => {
         setMatchState({ ...nextState });
       },
+      onPocketedOrderChange: (ordered) => {
+        setPocketedOrder(ordered);
+      },
       onCallout: (nextCallout) => {
         setCallout(nextCallout);
         if (calloutTimer.current) clearTimeout(calloutTimer.current);
@@ -195,6 +200,28 @@ export const App: React.FC = () => {
             }
           }
 
+          // Unlock Secret relic ASTRAL HYPERNOVA on a 5-win streak!
+          if (
+            won &&
+            finalSave.career.winStreak >= 5 &&
+            !finalSave.unlockedCues.includes('astral_hypernova')
+          ) {
+            finalSave = {
+              ...finalSave,
+              unlockedCues: [...finalSave.unlockedCues, 'astral_hypernova'],
+              cueLevels: { ...finalSave.cueLevels, astral_hypernova: 1 },
+            };
+            engineRef.current?.events.emit('audio:cueEquip', {
+              cueEffect: 'nova',
+              rarity: 'Secret',
+            });
+            setCallout({
+              title: 'Secret Relic Unlocked',
+              subtitle: 'ASTRAL HYPERNOVA unlocked via 5-win streak!',
+              tone: 'positive',
+            });
+          }
+
           setLastReward(result);
           saveManager.save(finalSave);
           return finalSave;
@@ -241,9 +268,10 @@ export const App: React.FC = () => {
         void enterLandscapeFullscreen();
       }
       setLastReward(null);
+      setPocketedOrder([]);
       setSpin({ side: 0, top: 0 });
       setFineAim(false);
-      setCameraSelection('AIM');
+      setCameraSelection('TOP_VIEW');
       setScreen('PLAYING');
       engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound, practiceCueId });
     },
@@ -380,6 +408,10 @@ export const App: React.FC = () => {
           <GameHUD
             matchState={matchState}
             balls={engineRef.current?.physics.getBalls() ?? []}
+            pocketedOrder={pocketedOrder}
+            playerLevel={save.level}
+            equippedCueId={save.equippedCueId}
+            unlockedCues={save.unlockedCues}
             spin={spin}
             fineAim={fineAim}
             cameraSelection={cameraSelection}
@@ -406,6 +438,15 @@ export const App: React.FC = () => {
               setCameraSelection(mode);
               engineRef.current?.setPlayCameraMode(mode);
             }}
+            onQuickEquipCue={(cueId) => {
+              commitSave((prev) => ({ ...prev, equippedCueId: cueId }));
+              const def = getCueDef(cueId);
+              engineRef.current?.setEquippedCue(cueId);
+              engineRef.current?.events.emit('audio:cueEquip', {
+                cueEffect: def.effectStyle,
+                rarity: def.rarity,
+              });
+            }}
             onResetCamera={() => {
               engineRef.current?.resetCamera();
             }}
@@ -416,8 +457,9 @@ export const App: React.FC = () => {
             onPracticeRepeat={() => engineRef.current?.repeatLastShotPractice()}
             onRematch={() => {
               setLastReward(null);
+              setPocketedOrder([]);
               setSpin({ side: 0, top: 0 });
-              setCameraSelection('AIM');
+              setCameraSelection('TOP_VIEW');
               engineRef.current?.rematch();
             }}
             onReturnMenu={() => {

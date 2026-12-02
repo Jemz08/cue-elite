@@ -37,6 +37,7 @@ import { buildClubRoom3D, buildPoolTable3D } from './TableBuilder';
 
 export interface EngineCallbacks {
   onMatchStateChange?: (state: MatchState) => void;
+  onPocketedOrderChange?: (pocketed: BallId[]) => void;
   onCallout?: (callout: { title: string; subtitle?: string; tone: 'neutral' | 'positive' | 'foul' }) => void;
   onFpsUpdate?: (fps: number) => void;
   onMatchComplete?: (payload: {
@@ -110,7 +111,14 @@ export class SceneEngine {
   private fineAim = false;
   private placementBallId: BallId = 0;
   private placementCandidate: Vec2 = { x: -0.635, z: 0 };
-  private preferredPlayCamera: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW' = 'AIM';
+  private isDraggingCueBall = false;
+  private lastDragValid = true;
+  private preferredPlayCamera: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW' = 'TOP_VIEW';
+  private pocketedOrder: BallId[] = [];
+  private storedRoomBg = new THREE.Color(0x12100e);
+  private storedFogColor = new THREE.Color(0x12100e);
+  private topBackdropActive = false;
+  private readonly projVec = new THREE.Vector3();
 
   // AI turn orchestration
   private pendingAI: AIShotDecision | null = null;
@@ -237,6 +245,13 @@ export class SceneEngine {
     this.events.on('camera:trauma', ({ amount }) => this.cameraCtrl.addTrauma(amount));
     this.events.on('match:stateChanged', ({ state }) => this.handleMatchStateChange(state));
     this.events.on('match:callout', (callout) => this.callbacks.onCallout?.(callout));
+    this.events.on('physics:pocketed', ({ ballId }) => {
+      if (this.isReplaying || ballId === 0) return;
+      if (!this.pocketedOrder.includes(ballId)) {
+        this.pocketedOrder.push(ballId);
+        this.callbacks.onPocketedOrderChange?.([...this.pocketedOrder]);
+      }
+    });
 
     // Three.js r187 Timer (connected to document so backgrounding never produces huge dt!)
     this.timer = new THREE.Timer();
@@ -353,8 +368,12 @@ export class SceneEngine {
     this.hemiLight.groundColor.set(lighting.hemiGround);
     this.hemiLight.intensity = lighting.hemiIntensity;
     this.rimLight.color.set(tableDef.accentHex);
-    this.scene.background = new THREE.Color(lighting.roomBg);
-    this.scene.fog = new THREE.FogExp2(lighting.fogColor, 0.082);
+    this.storedRoomBg.set(lighting.roomBg);
+    this.storedFogColor.set(lighting.fogColor);
+    if (!this.topBackdropActive) {
+      this.scene.background = this.storedRoomBg.clone();
+      this.scene.fog = new THREE.FogExp2(this.storedFogColor.getHex(), 0.082);
+    }
     this.scene.environmentIntensity = lighting.envIntensity;
 
     this.effects.applyTableTheme(tableDef);
@@ -457,7 +476,11 @@ export class SceneEngine {
     this.currentCueElevation = MIN_CUE_ELEVATION;
     this.spin = { side: 0, top: 0 };
     this.pullPower = 0;
-    this.preferredPlayCamera = 'AIM';
+    this.isDraggingCueBall = false;
+    this.lastDragValid = true;
+    this.pocketedOrder = [];
+    this.callbacks.onPocketedOrderChange?.([]);
+    this.preferredPlayCamera = 'TOP_VIEW';
 
     // Allow trying any cue (including locked Secret/Mythic/Legend cues) inside Practice Mode!
     this.practiceCueOverrideId = options.mode === 'practice' && options.practiceCueId ? options.practiceCueId : null;
@@ -479,7 +502,7 @@ export class SceneEngine {
 
     this.aimAngle = 0; // Point straight down table at apex ball for break
     this.currentScreen = 'PLAYING';
-    this.cameraCtrl.setMode('AIM');
+    this.cameraCtrl.setMode('TOP_VIEW');
   }
 
   rematch(): void {
@@ -500,6 +523,9 @@ export class SceneEngine {
     this.strikeSnapshot = null;
     this.cueStrikeAnim = 0;
     this.pullPower = 0;
+    this.isDraggingCueBall = false;
+    this.pocketedOrder = [];
+    this.callbacks.onPocketedOrderChange?.([]);
     this.audio.updatePullCharge(0, 'gold');
     if (this.practiceCueOverrideId) {
       this.practiceCueOverrideId = null;
@@ -508,6 +534,10 @@ export class SceneEngine {
     this.currentScreen = 'MENU';
     this.match.enterMenu(2026);
     this.cameraCtrl.setMode('MENU_ORBIT');
+  }
+
+  getPocketedOrder(): readonly BallId[] {
+    return this.pocketedOrder;
   }
 
   // =========================================================================
@@ -597,7 +627,12 @@ export class SceneEngine {
     if (ok) {
       // Reset spin gently after strike like real pool
       this.spin = { side: 0, top: 0 };
-      this.cameraCtrl.setMode('SHOT_FOLLOW');
+      this.isDraggingCueBall = false;
+      this.aimVisuals.updatePlacementRing(false);
+      // Stay rock-steady in overhead broadcast TOP_VIEW (like 8 Ball Pool), or follow in 3D AIM mode
+      if (this.preferredPlayCamera !== 'TOP_VIEW') {
+        this.cameraCtrl.setMode('SHOT_FOLLOW');
+      }
     } else {
       this.strikeSnapshot = null;
       this.cueStrikeAnim = 0;
@@ -634,6 +669,63 @@ export class SceneEngine {
     if (this.cameraCtrl.getMode() === 'FREE_VIEW') {
       this.cameraCtrl.orbitFreeView(dx, dy);
     }
+  }
+
+  setAimAngle(angle: number): void {
+    if (!this.match.canHumanShoot() || this.isReplaying) return;
+    this.aimAngle = angle;
+  }
+
+  getAimAngle(): number {
+    return this.aimAngle;
+  }
+
+  /** Projects the white cue ball center into canvas client pixels for 1:1 radial aiming & drag hit-testing */
+  getCueBallScreenPoint(): { x: number; y: number } | null {
+    const cue = this.physics.getBall(0);
+    if (!cue || cue.pocketed || cue.dropping) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    this.projVec.set(cue.x, cue.y, cue.z).project(this.cameraCtrl.camera);
+    if (this.projVec.z > 1) return null;
+    return {
+      x: rect.left + (this.projVec.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-this.projVec.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+
+  /** True whenever the player may directly drag the white cue ball (opening break behind head string or Ball-in-Hand) */
+  canDragCueBall(): boolean {
+    return this.currentScreen === 'PLAYING' && !this.isReplaying && this.match.canMoveCueBall();
+  }
+
+  /** Generous mobile touch hit-test around the white cue ball for instant drag-to-move */
+  isScreenPointNearCueBall(clientX: number, clientY: number, radiusPx = 48): boolean {
+    const pt = this.getCueBallScreenPoint();
+    if (!pt) return false;
+    return Math.hypot(clientX - pt.x, clientY - pt.y) <= radiusPx;
+  }
+
+  beginDirectCueBallDrag(): void {
+    this.isDraggingCueBall = true;
+    this.lastDragValid = true;
+  }
+
+  endDirectCueBallDrag(): void {
+    this.isDraggingCueBall = false;
+    this.lastDragValid = true;
+  }
+
+  /** Moves the white cue ball smoothly during opening break (behind head string) or Ball-in-Hand */
+  dragCueBallToScreenPoint(clientX: number, clientY: number): boolean {
+    if (!this.canDragCueBall()) return false;
+    const pt = this.screenToFeltPoint(clientX, clientY);
+    if (!pt) return false;
+    const res = this.match.moveCueBallInPlace(pt);
+    this.placementCandidate = res.clamped;
+    this.lastDragValid = res.valid;
+    const st = this.match.getState();
+    this.aimVisuals.updatePlacementRing(true, res.clamped, res.valid, st.kitchenOnly);
+    return res.valid;
   }
 
   /** Tap-to-aim in Top View: snaps aim vector smoothly toward tapped spot on the felt */
@@ -697,7 +789,7 @@ export class SceneEngine {
     if (valid) {
       this.physics.placeBall(this.placementBallId, clamped.x, clamped.z);
     }
-    this.aimVisuals.updatePlacementRing(true, clamped, valid);
+    this.aimVisuals.updatePlacementRing(true, clamped, valid, kitchenOnly);
     return valid;
   }
 
@@ -717,7 +809,7 @@ export class SceneEngine {
       const cue = this.physics.getBall(0);
       this.placementCandidate = cue ? { x: cue.x, z: cue.z } : { x: -0.635, z: 0 };
       this.cameraCtrl.setMode('TOP_VIEW');
-      this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true);
+      this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true, false);
     }
   }
 
@@ -729,6 +821,13 @@ export class SceneEngine {
         this.aimAngle = rep.shot.angle;
         this.spin = { ...rep.shot.spin };
       }
+      // Keep ball-return rack in sync with restored practice balls
+      const stillPocketed = new Set<BallId>();
+      for (const b of this.physics.getBalls()) {
+        if (b.id !== 0 && (b.pocketed || b.dropping)) stillPocketed.add(b.id);
+      }
+      this.pocketedOrder = this.pocketedOrder.filter((id) => stillPocketed.has(id));
+      this.callbacks.onPocketedOrderChange?.([...this.pocketedOrder]);
       this.syncPlayCamera();
     }
     return ok;
@@ -762,9 +861,14 @@ export class SceneEngine {
       const cue = this.physics.getBall(0);
       this.placementCandidate = cue ? { x: cue.x, z: cue.z } : { x: -0.635, z: 0 };
       this.cameraCtrl.setMode('TOP_VIEW');
-      this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true);
+      this.aimVisuals.updatePlacementRing(true, this.placementCandidate, true, state.kitchenOnly);
     } else if (state.phase === 'AIMING') {
-      this.aimVisuals.updatePlacementRing(false);
+      const cue = this.physics.getBall(0);
+      if (state.ballInHand && cue && (state.activeTurn === 0 || state.mode === 'practice')) {
+        this.aimVisuals.updatePlacementRing(true, { x: cue.x, z: cue.z }, true, state.kitchenOnly);
+      } else {
+        this.aimVisuals.updatePlacementRing(false);
+      }
       if (this.saveSnapshot.controls.autoSwitchAimCamera && this.currentScreen === 'PLAYING') {
         this.syncPlayCamera();
       }
@@ -778,6 +882,7 @@ export class SceneEngine {
       this.startAITurn(state);
     } else if ((state.phase === 'VICTORY' || state.phase === 'DEFEAT') && !this.matchRewardClaimed) {
       this.matchRewardClaimed = true;
+      this.aimVisuals.updatePlacementRing(false);
       this.cameraCtrl.setMode('MENU_ORBIT');
       this.callbacks.onMatchComplete?.({
         won: state.phase === 'VICTORY',
@@ -835,9 +940,25 @@ export class SceneEngine {
     if (st.phase === 'BALL_IN_HAND' || st.phase === 'AI_THINKING') {
       this.cameraCtrl.setMode('TOP_VIEW');
     } else if (st.phase === 'SIMULATING' || st.phase === 'SETTLING') {
-      this.cameraCtrl.setMode('SHOT_FOLLOW');
+      this.cameraCtrl.setMode(this.preferredPlayCamera === 'TOP_VIEW' ? 'TOP_VIEW' : 'SHOT_FOLLOW');
     } else {
       this.cameraCtrl.setMode(this.preferredPlayCamera);
+    }
+  }
+
+  private syncTopBackdrop(): void {
+    const wantBroadcastNavy =
+      this.currentScreen === 'PLAYING' && this.cameraCtrl.getMode() === 'TOP_VIEW';
+    if (wantBroadcastNavy === this.topBackdropActive) return;
+    this.topBackdropActive = wantBroadcastNavy;
+    if (wantBroadcastNavy) {
+      this.roomGroup.visible = false;
+      this.scene.background = new THREE.Color(0x0d1b3a);
+      this.scene.fog = null;
+    } else {
+      this.roomGroup.visible = true;
+      this.scene.background = this.storedRoomBg.clone();
+      this.scene.fog = new THREE.FogExp2(this.storedFogColor.getHex(), 0.082);
     }
   }
 
@@ -906,7 +1027,9 @@ export class SceneEngine {
           this.pullPower = 0;
           this.cueStrikeAnim = 0.28;
           this.match.executeShot(decision.shot, { fromAI: true });
-          this.cameraCtrl.setMode('SHOT_FOLLOW');
+          if (this.preferredPlayCamera !== 'TOP_VIEW') {
+            this.cameraCtrl.setMode('SHOT_FOLLOW');
+          }
         }
       }
     }
@@ -915,7 +1038,8 @@ export class SceneEngine {
     const poses = this.physics.getInterpolatedPoses(alpha);
     this.ballRenderer.syncPoses(poses);
 
-    // 5. Update 3D cue stick (collision-free elevation!) & aim guidelines
+    // 5. Update 3D cue stick (collision-free elevation!) & aim guidelines + drag-ring pulse
+    this.aimVisuals.update(dt);
     this.updateCueAndAim(dt);
 
     // 6. Animate Showroom cue & live cue VFX aura shaders / bolts / orbiting rings
@@ -936,6 +1060,7 @@ export class SceneEngine {
     if (this.overheadLamp) {
       this.overheadLamp.visible = !this.cameraCtrl.shouldHideOverheadLamp();
     }
+    this.syncTopBackdrop();
 
     // 8. Feed cue-ball energy trail & update pooled flipbook/ribbon/bolt VFX with current camera pos
     this.effects.updateCueBallTrail(this.physics.getBall(0), dt);
@@ -975,6 +1100,7 @@ export class SceneEngine {
       this.activeCuePivot.position.copy(menuPose.tipPos);
       this.activeCuePivot.quaternion.copy(menuPose.quaternion);
       this.aimVisuals.hideAim();
+      this.aimVisuals.updatePlacementRing(false);
       this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
       return;
     }
@@ -982,6 +1108,9 @@ export class SceneEngine {
     if (!isStrikeFollowThrough && !isAimingCue) {
       this.activeCuePivot.visible = false;
       this.aimVisuals.hideAim();
+      if (st.phase !== 'BALL_IN_HAND') {
+        this.aimVisuals.updatePlacementRing(false);
+      }
       this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
       return;
     }
@@ -1048,6 +1177,23 @@ export class SceneEngine {
         legal
       );
       this.aimVisuals.updateAim(pred);
+
+      // Show pulsing 4-arrow drag halo on opening break (before pulling back cue power!)
+      if (st.ballInHand && this.pullPower < 0.02) {
+        const ringPos =
+          this.isDraggingCueBall && !this.lastDragValid
+            ? this.placementCandidate
+            : { x: cueBall.x, z: cueBall.z };
+        this.aimVisuals.updatePlacementRing(
+          true,
+          ringPos,
+          this.isDraggingCueBall ? this.lastDragValid : true,
+          st.kitchenOnly
+        );
+      } else {
+        this.aimVisuals.updatePlacementRing(false);
+      }
+
       this.effects.updateCueChargeAura(
         dt,
         true,
@@ -1057,6 +1203,9 @@ export class SceneEngine {
       );
     } else {
       this.aimVisuals.hideAim();
+      if (st.phase !== 'BALL_IN_HAND') {
+        this.aimVisuals.updatePlacementRing(false);
+      }
       this.effects.updateCueChargeAura(dt, false, null, 0, cueDef.effectStyle);
     }
   }

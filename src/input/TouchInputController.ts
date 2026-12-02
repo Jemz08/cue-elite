@@ -19,6 +19,7 @@ export class TouchInputController {
   private pointerStart = new Map<number, { x: number; y: number; moved: number }>();
   private lastPinchDist = 0;
   private isDraggingPlacement = false;
+  private isDraggingDirectCueBall = false;
 
   private onPointerDownBound: (e: PointerEvent) => void;
   private onPointerMoveBound: (e: PointerEvent) => void;
@@ -58,13 +59,28 @@ export class TouchInputController {
     if (this.activePointers.size === 2) {
       this.lastPinchDist = this.computePinchDistance();
       this.isDraggingPlacement = false;
+      if (this.isDraggingDirectCueBall) {
+        this.isDraggingDirectCueBall = false;
+        this.engine.endDirectCueBallDrag();
+      }
       return;
     }
 
     const screen = this.getScreen();
-    if (screen === 'PLAYING' && this.engine.match.getState().phase === 'BALL_IN_HAND') {
-      this.isDraggingPlacement = true;
-      this.engine.previewBallPlacement(e.clientX, e.clientY);
+    if (screen === 'PLAYING') {
+      const phase = this.engine.match.getState().phase;
+      if (phase === 'BALL_IN_HAND') {
+        this.isDraggingPlacement = true;
+        this.engine.previewBallPlacement(e.clientX, e.clientY);
+      } else if (
+        this.engine.canDragCueBall() &&
+        this.engine.isScreenPointNearCueBall(e.clientX, e.clientY, 50)
+      ) {
+        // Direct 1:1 white cue-ball dragging at the start of every rack (behind head string) or free practice!
+        this.isDraggingDirectCueBall = true;
+        this.engine.beginDirectCueBallDrag();
+        this.engine.dragCueBallToScreenPoint(e.clientX, e.clientY);
+      }
     }
   }
 
@@ -72,8 +88,10 @@ export class TouchInputController {
     const prev = this.activePointers.get(e.pointerId);
     if (!prev) return;
 
-    const dx = e.clientX - prev.x;
-    const dy = e.clientY - prev.y;
+    const prevX = prev.x;
+    const prevY = prev.y;
+    const dx = e.clientX - prevX;
+    const dy = e.clientY - prevY;
     prev.x = e.clientX;
     prev.y = e.clientY;
 
@@ -111,6 +129,11 @@ export class TouchInputController {
         return;
       }
 
+      if (this.isDraggingDirectCueBall) {
+        this.engine.dragCueBallToScreenPoint(e.clientX, e.clientY);
+        return;
+      }
+
       const camMode = this.engine.getCameraMode();
 
       // FREE VIEW: drag freely orbits 360° and tilts camera without disturbing locked aim!
@@ -121,9 +144,17 @@ export class TouchInputController {
 
       if (phase === 'AIMING' || phase === 'SHOT_PREP') {
         if (camMode === 'TOP_VIEW') {
-          // Smooth precision rotation in Top View (use dominant drag axis or horizontal sweep)
-          const radPerPx = 0.0042;
-          this.engine.rotateAim(dx * radPerPx + dy * radPerPx * 0.35);
+          // 1:1 Radial pivot rotation centered on the white cue ball (classic 8 Ball Pool precision!)
+          const cuePt = this.engine.getCueBallScreenPoint();
+          const distFromCue = cuePt ? Math.hypot(e.clientX - cuePt.x, e.clientY - cuePt.y) : 0;
+          if (cuePt && distFromCue > 28) {
+            const a0 = Math.atan2(prevY - cuePt.y, prevX - cuePt.x);
+            const a1 = Math.atan2(e.clientY - cuePt.y, e.clientX - cuePt.x);
+            const dAngle = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+            this.engine.rotateAim(dAngle);
+          } else {
+            this.engine.rotateAim(dx * 0.0042);
+          }
         } else {
           // Behind-cue AIM view: horizontal drag aims, strong vertical drag tilts camera pitch
           const radPerPx = 0.0046;
@@ -138,16 +169,27 @@ export class TouchInputController {
 
   private handlePointerUp(e: PointerEvent): void {
     const startRec = this.pointerStart.get(e.pointerId);
+    const wasDraggingCueBall = this.isDraggingDirectCueBall;
+    const wasDraggingPlacement = this.isDraggingPlacement;
     this.activePointers.delete(e.pointerId);
     this.pointerStart.delete(e.pointerId);
 
-    // Quick single tap in TOP_VIEW snaps aim directly toward the tapped felt spot / ball!
+    if (wasDraggingCueBall && this.activePointers.size === 0) {
+      this.isDraggingDirectCueBall = false;
+      this.engine.endDirectCueBallDrag();
+    }
+
+    // Quick single tap in TOP_VIEW snaps aim directly toward the tapped felt spot / ball
+    // (skip if the user was tapping/dragging the white cue ball itself!)
     if (
+      !wasDraggingCueBall &&
+      !wasDraggingPlacement &&
       startRec &&
-      startRec.moved < 8 &&
+      startRec.moved < 7 &&
       this.activePointers.size === 0 &&
       this.getScreen() === 'PLAYING' &&
-      this.engine.getCameraMode() === 'TOP_VIEW'
+      this.engine.getCameraMode() === 'TOP_VIEW' &&
+      !this.engine.isScreenPointNearCueBall(e.clientX, e.clientY, 40)
     ) {
       this.engine.aimAtScreenPoint(e.clientX, e.clientY);
     }
