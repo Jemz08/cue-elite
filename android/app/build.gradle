@@ -8,7 +8,6 @@ def appVersionName = project.hasProperty('versionName') ? project.property('vers
 android {
     namespace 'com.cueelite.billiards'
     compileSdk 34
-    buildToolsVersion '34.0.4'
 
     defaultConfig {
         applicationId 'com.cueelite.billiards'
