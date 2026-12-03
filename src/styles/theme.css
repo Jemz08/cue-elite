@@ -265,14 +265,26 @@ body,
 .brand-plate {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  padding: 6px 14px 6px 8px;
+  gap: 10px;
+  padding: 5px 15px 5px 6px;
   border-radius: var(--radius-pill);
   background: var(--mat-medium);
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--specular-top), 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.brand-logo-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 2px 8px rgba(216, 181, 114, 0.32));
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .brand-wordmark {

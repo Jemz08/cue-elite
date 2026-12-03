@@ -28,14 +28,16 @@ interface MainMenuProps {
   onStartPractice: () => void;
 }
 
-/** Precision machined-brass crest — flat geometric vector */
-const BrandCrest: React.FC = () => (
-  <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-    <circle cx="14" cy="14" r="12.5" stroke="#D8B572" strokeWidth="1.25" fill="#121418" />
-    <line x1="6.5" y1="21.5" x2="21.5" y2="6.5" stroke="#D8B572" strokeWidth="1.35" strokeLinecap="round" />
-    <circle cx="14" cy="14" r="5" fill="#121418" stroke="#F6F3EC" strokeWidth="1.35" />
-    <circle cx="14" cy="14" r="1.8" fill="#D8B572" />
-  </svg>
+/** Official CUE: ELITE championship game logo */
+const OfficialGameLogo: React.FC = () => (
+  <img
+    src="./logo.webp"
+    alt="CUE: ELITE"
+    width={40}
+    height={40}
+    className="brand-logo-img"
+    draggable={false}
+  />
 );
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -55,7 +57,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* Top Floating Vibrancy Pills */}
       <header className="masthead interactive">
         <div className="brand-plate">
-          <BrandCrest />
+          <OfficialGameLogo />
           <div>
             <h1 className="brand-wordmark">CUE: ELITE</h1>
             <div className="brand-caption">Championship 8-Ball</div>

@@ -775,7 +775,14 @@ export const LiveUpdateModal: React.FC<LiveUpdateModalProps> = ({
       <div className="panel modal-card" style={{ maxWidth: 440 }}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Download size={18} strokeWidth={1.8} style={{ color: 'var(--accent)' }} />
+            <img
+              src="./logo.webp"
+              alt="CUE: ELITE"
+              width={28}
+              height={28}
+              style={{ borderRadius: 7, display: 'block', flexShrink: 0 }}
+              draggable={false}
+            />
             <h2 className="modal-title">Live Resource Update</h2>
           </div>
           {!isBusy && (
