@@ -192,6 +192,7 @@ function main() {
     const zipPath = path.join(OTA_DIR, 'cue-elite-web-bundle.zip');
     fs.writeFileSync(zipPath, zipBuf);
 
+    const withApk = process.argv.includes('--with-apk') || process.env.GITHUB_ACTIONS === 'true';
     const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
     const manifest = {
       version: meta.version,
@@ -200,7 +201,7 @@ function main() {
       zipUrl: `${RELEASE_BASE}/cue-elite-web-bundle.zip`,
       zipSizeBytes: zipBuf.length,
       sha256,
-      apkUrl: `${RELEASE_BASE}/cue-elite-latest.apk`,
+      ...(withApk ? { apkUrl: `${RELEASE_BASE}/cue-elite-latest.apk` } : {}),
       fileCount: files.length,
     };
     const manifestPath = path.join(OTA_DIR, 'ota-manifest.json');

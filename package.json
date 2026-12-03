@@ -10,7 +10,8 @@
     "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
     "test": "node ./node_modules/tsx/dist/cli.mjs --test tests/*.test.ts",
     "android:sync": "npm run build && node scripts/sync_android_assets.mjs",
-    "android:ota": "npm run build && node scripts/sync_android_assets.mjs --ota"
+    "android:ota": "npm run build && node scripts/sync_android_assets.mjs --ota",
+    "android:publish": "npm run android:ota && node scripts/publish_ota_release.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

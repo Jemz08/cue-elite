@@ -18,8 +18,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
@@ -39,10 +43,12 @@ public final class LiveResourceUpdater {
     private static final String TAG = "CueEliteOTA";
     public static final String MANIFEST_URL =
             "https://github.com/Jemz08/cue-elite/releases/download/latest/ota-manifest.json";
+    public static final String FALLBACK_MANIFEST_URL =
+            "https://raw.githubusercontent.com/Jemz08/cue-elite/main/ota/ota-manifest.json";
 
-    private static final int CONNECT_TIMEOUT_MS = 10_000;
-    private static final int READ_TIMEOUT_MS = 20_000;
-    private static final int MAX_REDIRECTS = 5;
+    private static final int CONNECT_TIMEOUT_MS = 15_000;
+    private static final int READ_TIMEOUT_MS = 30_000;
+    private static final int MAX_REDIRECTS = 8;
 
     public interface EventCallback {
         void onEventJson(@NonNull String eventJson);
@@ -193,7 +199,7 @@ public final class LiveResourceUpdater {
         };
     }
 
-    /** Asynchronously checks GitHub Releases `latest/ota-manifest.json` for a newer web bundle. */
+    /** Asynchronously checks GitHub Releases `latest/ota-manifest.json` (with raw fallback) for a newer web bundle. */
     public void checkForUpdate(@NonNull EventCallback callback) {
         if (!busy.compareAndSet(false, true)) {
             return;
@@ -201,7 +207,7 @@ public final class LiveResourceUpdater {
         executor.execute(() -> {
             try {
                 emit(callback, new JSONObject().put("type", "checking"));
-                String jsonStr = fetchTextWithRedirects(MANIFEST_URL);
+                String jsonStr = fetchManifestWithFallback();
                 JSONObject manifest = new JSONObject(jsonStr);
                 String remoteVersion = manifest.optString("version", "").trim();
                 String zipUrl = manifest.optString("zipUrl", "").trim();
@@ -224,12 +230,50 @@ public final class LiveResourceUpdater {
                             .put("manifest", manifest));
                 }
             } catch (Exception e) {
-                Log.w(TAG, "Live update check failed (offline or no release yet): " + e.getMessage());
-                emitError(callback, "Unable to reach GitHub live updates (offline or not published yet).");
+                Log.w(TAG, "Live update check failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                emitError(callback, describeNetworkError(e));
             } finally {
                 busy.set(false);
             }
         });
+    }
+
+    @NonNull
+    private String fetchManifestWithFallback() throws IOException {
+        String bust = "?t=" + System.currentTimeMillis();
+        IOException primaryErr;
+        try {
+            return fetchTextWithRedirects(MANIFEST_URL + bust, true);
+        } catch (IOException e) {
+            primaryErr = e;
+            Log.w(TAG, "Primary release manifest fetch failed (" + e.getMessage() + "), trying fallback...");
+        }
+        try {
+            return fetchTextWithRedirects(FALLBACK_MANIFEST_URL + bust, true);
+        } catch (IOException fallbackErr) {
+            Log.w(TAG, "Fallback raw manifest fetch failed: " + fallbackErr.getMessage());
+            throw primaryErr;
+        }
+    }
+
+    @NonNull
+    private static String describeNetworkError(@NonNull Exception e) {
+        if (e instanceof UnknownHostException
+                || e instanceof ConnectException
+                || e instanceof NoRouteToHostException) {
+            return "No internet connection — unable to reach GitHub.";
+        }
+        if (e instanceof SocketTimeoutException) {
+            return "GitHub connection timed out — tap Check Updates to retry.";
+        }
+        String msg = e.getMessage() != null ? e.getMessage() : "";
+        if (msg.contains("HTTP 404")) {
+            return "No live update release is published on GitHub yet.";
+        }
+        if (!msg.isEmpty()) {
+            return "Update check failed (" + msg + ")";
+        }
+        return "Unable to reach GitHub live updates — tap Check Updates to retry.";
     }
 
     /** Downloads, SHA-256 verifies, and atomically installs the live resource ZIP pack. */
@@ -374,14 +418,23 @@ public final class LiveResourceUpdater {
     }
 
     private HttpURLConnection openConnectionWithRedirects(@NonNull String urlStr) throws IOException {
+        return openConnectionWithRedirects(urlStr, false);
+    }
+
+    private HttpURLConnection openConnectionWithRedirects(@NonNull String urlStr, boolean noCache) throws IOException {
         String current = urlStr;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
             conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestProperty("User-Agent", "CueElite-Android/1.0");
             conn.setRequestProperty("Accept", "*/*");
+            if (noCache && hop == 0) {
+                conn.setRequestProperty("Cache-Control", "no-cache, no-store");
+                conn.setRequestProperty("Pragma", "no-cache");
+            }
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
@@ -401,8 +454,8 @@ public final class LiveResourceUpdater {
         throw new IOException("Too many redirects");
     }
 
-    private String fetchTextWithRedirects(@NonNull String urlStr) throws IOException {
-        HttpURLConnection conn = openConnectionWithRedirects(urlStr);
+    private String fetchTextWithRedirects(@NonNull String urlStr, boolean noCache) throws IOException {
+        HttpURLConnection conn = openConnectionWithRedirects(urlStr, noCache);
         try (InputStream is = new BufferedInputStream(conn.getInputStream())) {
             return readStreamText(is);
         } finally {

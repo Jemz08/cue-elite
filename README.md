@@ -16,15 +16,16 @@ A modular 3D 8-ball pool game built for Android mobile devices with **Three.js r
 4. Matches launch in the classic overhead broadcast **TOP** view with left vertical Cue Power Slider, right Chrome Ball-Return Rail Rack, top-right 3D Cue Ball Spin pad, and blue Quick Cue Switcher. At the start of every rack, drag the glowing white cue ball directly behind the head string before breaking! You can also toggle between **TOP**, **3D** (behind-cue), and **FREE** (360° orbit) at any time.
 5. **Native Android APK (AI IDE on-device OR GitHub Actions Cloud + Live OTA Resource Updates):**
    - **On Android via AI IDE (`Koala 9.0.9`, SDK 34) or Android Studio Quail 4:** Open the pre-synced `android/` Gradle project (or `/storage/emulated/0/Documents/cue-elite-android/`) and tap **Build / Run** (`compileSdk 34`, auto-selected Build Tools, AGP `8.4.2`, pure Java 17).
-   - **Automatic Cloud APK & Live Resource Prompts:** Every push to `main` runs `.github/workflows/build-apk.yml`, compiling `cue-elite-latest.apk`, `cue-elite-web-bundle.zip`, and `ota-manifest.json` onto GitHub Releases (`releases/tag/latest`). Installed APKs check `ota-manifest.json` on launch and display an in-app **Live Resource Update** prompt with progress bar, SHA-256 verification, and instant hot-reload without reinstalling the APK!
+   - **Automatic Cloud APK & Live Resource Prompts:** Installed APKs check GitHub Releases (`releases/download/latest/ota-manifest.json`, with automatic fallback to `raw.githubusercontent.com/.../main/ota/ota-manifest.json`) on launch and display an in-app **Live Resource Update** prompt with progress bar, SHA-256 verification, and instant hot-reload without reinstalling the APK!
    ```bash
-   npm run android:sync   # Build dist/ and sync into android/app/src/main/assets/www/
-   npm run android:ota    # Build dist/, sync Android assets, and generate ota/ zip + manifest
+   npm run android:sync     # Build dist/ and sync into android/app/src/main/assets/www/
+   npm run android:ota      # Build dist/, sync Android assets, and generate ota/ zip + manifest
+   npm run android:publish  # Build OTA pack and publish directly to GitHub Releases (tag: latest)
    ```
 
 ## Architecture
 
-- `android/` — Lightweight pure-Java SDK 34 Android Gradle project (`MainActivity.java`, `LiveResourceUpdater.java`) tuned for AI IDE Koala 9.0.9, Android Studio Quail 4 & GitHub Actions, serving offline-first assets via AndroidX `WebViewAssetLoader` with SHA-256 verified OTA hot-updates.
+- `android/` — Lightweight pure-Java SDK 34 Android Gradle project (`MainActivity.java`, `LiveResourceUpdater.java`) tuned for AI IDE Koala 9.0.9, Android Studio Quail 4 & GitHub Actions, serving offline-first assets via AndroidX `WebViewAssetLoader` with SHA-256 verified OTA hot-updates and dual-source manifest fallback.
 - `.github/workflows/build-apk.yml` — Automated cloud CI building `cue-elite-latest.apk` and publishing `cue-elite-web-bundle.zip` + `ota-manifest.json` to `releases/tag/latest` on every push to `main`.
 - `src/updater/` — Typed Android native bridge (`LiveUpdateBridge.ts`) powering the in-game **Live Resource Update** modal prompt and Settings update checker.
 - `src/core/` — Shared domain types, WPA 9-foot regulation dimensions, deterministic seeded PRNG, typed pub/sub `EventBus`.
