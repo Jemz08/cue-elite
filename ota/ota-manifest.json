@@ -1,9 +1,9 @@
 {
-  "version": "1.0-130521d",
-  "builtAt": "2026-12-03T05:33:06.532Z",
-  "commitMessage": "Add 9-Ball & 10-Ball modes, per-cue GLSL aim guidelines, aim wheel position setting, in-game settings, separated FREE camera",
+  "version": "1.0-0ab3fe8",
+  "builtAt": "2026-12-03T07:00:45.275Z",
+  "commitMessage": "fix(audio): resolve custom audio under Android WebView /www/ and eagerly prefetch/decode all 6 clips",
   "zipUrl": "https://github.com/Jemz08/cue-elite/releases/download/latest/cue-elite-web-bundle.zip",
-  "zipSizeBytes": 6077841,
-  "sha256": "5d47e979524729cdef7aa6dc570411d0e4e6452359906727bb6e6d3e1ba6646b",
+  "zipSizeBytes": 6078258,
+  "sha256": "b9d39a75b15191ebac02eccc5ac783d15b1c7e2137540a14f74bc438191210f9",
   "fileCount": 52
 }
