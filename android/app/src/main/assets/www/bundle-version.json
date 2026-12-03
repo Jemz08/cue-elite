@@ -1,5 +1,5 @@
 {
-  "version": "1.0-650584f",
-  "builtAt": "2026-12-03T02:04:56.988Z",
-  "commitMessage": "Remove hardcoded buildToolsVersion so Android Studio auto-selects installed Build Tools"
+  "version": "1.0-97ecd41",
+  "builtAt": "2026-12-03T04:11:27.760Z",
+  "commitMessage": "fix(android-ota): publish live GitHub Releases OTA pack and add dual-source manifest fallback"
 }

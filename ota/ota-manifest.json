@@ -1,0 +1,9 @@
+{
+  "version": "1.0-97ecd41",
+  "builtAt": "2026-12-03T04:11:27.760Z",
+  "commitMessage": "fix(android-ota): publish live GitHub Releases OTA pack and add dual-source manifest fallback",
+  "zipUrl": "https://github.com/Jemz08/cue-elite/releases/download/latest/cue-elite-web-bundle.zip",
+  "zipSizeBytes": 6069716,
+  "sha256": "ab2b0c99d8c128087a001666cbfeebdd1e338edf8f966f433cc27b1057195107",
+  "fileCount": 52
+}
