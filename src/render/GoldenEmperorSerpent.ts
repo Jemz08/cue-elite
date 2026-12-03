@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import type { QualityPreset } from '../core/types';
+import {
+  createCueParticleSystem,
+  updateCueParticleSystem,
+  type CueParticleSystem,
+} from './CueParticles';
 import { createGoldenEmperorAuraMaterial } from './GoldenEmperorShaders';
 
 const SPINE_SEGS = 88;
@@ -13,7 +18,6 @@ const SPIRAL_TURNS = 4.45;
 
 const IVORY_SCALE_COUNT = 192;
 const GOLD_CREST_COUNT = 74;
-const PARTICLE_COUNT = 32;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -107,10 +111,8 @@ export class GoldenEmperorSerpentRig {
   private readonly ivorySeeds: ScaleSeed[] = [];
   private readonly goldSeeds: ScaleSeed[] = [];
 
-  // Particle buffers
-  private readonly particlePositions = new Float32Array(PARTICLE_COUNT * 3);
-  private readonly particleSeeds = new Float32Array(PARTICLE_COUNT * 4);
-  private readonly particleMat: THREE.PointsMaterial;
+  // Unique textured golden star-halo aura particle system
+  readonly particleSys: CueParticleSystem;
 
   // Key animated materials
   private readonly bodyMat: THREE.MeshPhysicalMaterial;
@@ -386,37 +388,9 @@ export class GoldenEmperorSerpentRig {
     this.auraMesh.userData.isAuraVfx = true;
     this.group.add(this.auraMesh);
 
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      const t = (i + 0.5) / PARTICLE_COUNT;
-      const dist = HEAD_DIST - 0.02 + t * (TAIL_DIST - HEAD_DIST + 0.06);
-      const ang = i * 2.399963;
-      const rad = getGoldenEmperorShaftRadiusAt(dist) + 0.008 + (i % 4) * 0.0028;
-      const speed = 0.65 + (i % 5) * 0.22;
-      this.particleSeeds[i * 4] = -dist;
-      this.particleSeeds[i * 4 + 1] = ang;
-      this.particleSeeds[i * 4 + 2] = rad;
-      this.particleSeeds[i * 4 + 3] = speed;
-
-      this.particlePositions[i * 3] = -dist;
-      this.particlePositions[i * 3 + 1] = Math.sin(ang) * rad;
-      this.particlePositions[i * 3 + 2] = Math.cos(ang) * rad;
-    }
-
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(this.particlePositions, 3));
-    this.particleMat = new THREE.PointsMaterial({
-      color: 0xffd35c,
-      size: 0.0115,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.energyParticles = new THREE.Points(pGeo, this.particleMat);
+    this.particleSys = createCueParticleSystem('golden_emperor');
+    this.energyParticles = this.particleSys.points;
     this.energyParticles.name = 'SerpentGoldenParticles';
-    this.energyParticles.frustumCulled = false;
-    this.energyParticles.renderOrder = 6;
-    this.energyParticles.userData.isAuraVfx = true;
     this.group.add(this.energyParticles);
 
     // Populate initial resting pose immediately so geometry is valid from frame 0
@@ -1051,32 +1025,14 @@ export class GoldenEmperorSerpentRig {
     this.auraMat.uniforms.uWaveStrength.value = wakeWaveStrength;
     this.auraMat.uniforms.uShotFlash.value = shotFlash;
 
-    // Update subtle floating golden energy particles around coils
-    const activeParticles = isLow ? 10 : PARTICLE_COUNT;
-    const pSpd = 0.65 + this.smoothCharge * 1.2 + wakeLift * 1.1 + shotFlash * 1.6;
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      if (i >= activeParticles) {
-        this.particlePositions[i * 3 + 1] = -99;
-        continue;
-      }
-      const bx = this.particleSeeds[i * 4];
-      const ba = this.particleSeeds[i * 4 + 1];
-      const br = this.particleSeeds[i * 4 + 2];
-      const rate = this.particleSeeds[i * 4 + 3];
-
-      const drift = (this.animTime * 0.18 * rate + i * 0.19) % 1.0;
-      const ang = ba + this.animTime * pSpd * rate * (i % 2 === 0 ? 1 : -0.8);
-      const rad = br + Math.sin(this.animTime * 2.1 * rate + i) * 0.0028 + (wakeLift + shotFlash) * 0.004;
-      const x = bx + (drift - 0.5) * 0.09;
-
-      this.particlePositions[i * 3] = x;
-      this.particlePositions[i * 3 + 1] = Math.sin(ang) * rad;
-      this.particlePositions[i * 3 + 2] = Math.cos(ang) * rad;
-    }
-    this.energyParticles.geometry.attributes.position.needsUpdate = true;
-    this.particleMat.opacity = Math.min(
-      0.96,
-      (isLow ? 0.45 : 0.68) + this.smoothCharge * 0.2 + wakeLift * 0.22 + shotFlash * 0.26
+    // Update unique Imperial Star-Halo golden aura particles (reacts to equip wake & shot flash!)
+    updateCueParticleSystem(
+      this.particleSys,
+      safeDt,
+      this.animTime,
+      this.smoothCharge,
+      quality,
+      wakeLift * 0.85 + shotFlash * 1.15
     );
   }
 }

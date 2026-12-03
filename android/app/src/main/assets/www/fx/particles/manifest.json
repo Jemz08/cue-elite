@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "description": "18 unique per-cue floating particle textures normalized to 128x128 RGBA WebP sprites from user-supplied itch.io packs.",
+  "packs": {
+    "pack1_kronbits": {
+      "packName": "Particle Pack (1000 Free Game Assets)",
+      "author": "Kronbits",
+      "url": "https://kronbits.itch.io/particle-pack",
+      "license": "CC0 / Public Domain (free for personal & commercial use)"
+    },
+    "pack2_jelly1": {
+      "packName": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "url": "https://jellyfish0.itch.io/textures-for-particles",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    "pack3_jelly2": {
+      "packName": "Textures for Particles 2",
+      "author": "jellyfish0",
+      "url": "https://jellyfish0.itch.io/textures-for-particles-2",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    "pack4_jelly3": {
+      "packName": "Textures for Particles 3",
+      "author": "jellyfish0",
+      "url": "https://jellyfish0.itch.io/textures-for-particles-3",
+      "license": "Free for personal & commercial use (itch.io)"
+    }
+  },
+  "assets": [
+    {
+      "cueId": "golden_monarch",
+      "file": "fx/particles/golden_monarch.webp",
+      "motif": "4-Point Royal Gold Glint",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/34.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "cyberstrike",
+      "file": "fx/particles/cyberstrike.webp",
+      "motif": "Glowing Hexagonal Telemetry Cell",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/39.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "frostbite",
+      "file": "fx/particles/frostbite.webp",
+      "motif": "Crystalline Filigree Snowflake",
+      "sizePx": 128,
+      "pack": "Textures for Particles 3",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-3",
+      "sourceAsset": "masks for particles 3 transparent/13.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "phoenix",
+      "file": "fx/particles/phoenix.webp",
+      "motif": "Blazing Phoenix Fire Plume",
+      "sizePx": 128,
+      "pack": "Textures for Particles 2",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-2",
+      "sourceAsset": "masks for particles 2 transparent/23.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "dragons_wrath",
+      "file": "fx/particles/dragons_wrath.webp",
+      "motif": "Molten Dragon Magma Ember",
+      "sizePx": 128,
+      "pack": "Particle Pack (1000 Free Game Assets)",
+      "author": "Kronbits",
+      "sourceUrl": "https://kronbits.itch.io/particle-pack",
+      "sourceAsset": "Particles/Color/fire/fire_1.png",
+      "license": "CC0 / Public Domain (free for personal & commercial use)"
+    },
+    {
+      "cueId": "soul_reaper",
+      "file": "fx/particles/soul_reaper.webp",
+      "motif": "Spectral Scythe Crescent",
+      "sizePx": 128,
+      "pack": "Textures for Particles 3",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-3",
+      "sourceAsset": "masks for particles 3 transparent/7a.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "solaris_sovereign",
+      "file": "fx/particles/solaris_sovereign.webp",
+      "motif": "Radiant Solar Corona Starburst",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/10.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "emerald_serpent",
+      "file": "fx/particles/emerald_serpent.webp",
+      "motif": "Clustered Venom Droplet Spores",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/17.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "stormbringer",
+      "file": "fx/particles/stormbringer.webp",
+      "motif": "Jagged High-Voltage Lightning Arc",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/49.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "sakura_katana",
+      "file": "fx/particles/sakura_katana.webp",
+      "motif": "Translucent Cherry Blossom Petals",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/47.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "voidwalker",
+      "file": "fx/particles/voidwalker.webp",
+      "motif": "Swirling Arcane Void Vortex",
+      "sizePx": 128,
+      "pack": "Textures for Particles 2",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-2",
+      "sourceAsset": "masks for particles 2 transparent/18.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "diamond_phantom",
+      "file": "fx/particles/diamond_phantom.webp",
+      "motif": "Faceted Refractive Diamond Prism",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/36.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "abyssal_leviathan",
+      "file": "fx/particles/abyssal_leviathan.webp",
+      "motif": "Bioluminescent Deep-Sea Sonar Bubble",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/46.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "chronos_celestial",
+      "file": "fx/particles/chronos_celestial.webp",
+      "motif": "8-Point Celestial Astrolabe Dial",
+      "sizePx": 128,
+      "pack": "Textures for Particles 1",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles",
+      "sourceAsset": "masks for particles transparent/35.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "eclipse_singularity",
+      "file": "fx/particles/eclipse_singularity.webp",
+      "motif": "Event-Horizon Eclipse Corona Ring",
+      "sizePx": 128,
+      "pack": "Textures for Particles 2",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-2",
+      "sourceAsset": "masks for particles 2 transparent/21.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "astral_hypernova",
+      "file": "fx/particles/astral_hypernova.webp",
+      "motif": "8-Ray Supernova Star Flare",
+      "sizePx": 128,
+      "pack": "Particle Pack (1000 Free Game Assets)",
+      "author": "Kronbits",
+      "sourceUrl": "https://kronbits.itch.io/particle-pack",
+      "sourceAsset": "Particles/Complex/flare/flare_2.png",
+      "license": "CC0 / Public Domain (free for personal & commercial use)"
+    },
+    {
+      "cueId": "glitch_monarch",
+      "file": "fx/particles/glitch_monarch.webp",
+      "motif": "Chromatic Digital Glitch Waveform",
+      "sizePx": 128,
+      "pack": "Textures for Particles 2",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-2",
+      "sourceAsset": "masks for particles 2 transparent/31.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "golden_emperor",
+      "file": "fx/particles/golden_emperor.webp",
+      "motif": "Imperial Star-Halo Aura Spark",
+      "sizePx": 128,
+      "pack": "Textures for Particles 3",
+      "author": "jellyfish0",
+      "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-3",
+      "sourceAsset": "masks for particles 3 transparent/2.png",
+      "license": "Free for personal & commercial use (itch.io)"
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
@@ -15,6 +17,7 @@ import {
   triggerCueShotReaction,
   updateCueVisuals,
 } from '../src/render/CueBuilder';
+import { CUE_PARTICLE_PROFILES, type CueParticleSystem } from '../src/render/CueParticles';
 import {
   CUE_TOTAL_LENGTH,
   getCueEnvelopeRadiusAt,
@@ -418,3 +421,78 @@ test('GOLDEN EMPEROR cue builds separate living 3D articulated serpent with Catm
   disposeObject3D(cue);
   assert.equal(parent.children.length, 0, 'disposeObject3D must cleanly detach and release cue resources');
 });
+
+test('All 18 cues have unique particle textures, distinct motion archetypes, verified WebP assets, and smooth runtime updates', () => {
+  installCanvasStub();
+  const rootDir = process.cwd();
+  const manifestPath = path.join(rootDir, 'public', 'fx', 'particles', 'manifest.json');
+  assert.ok(fs.existsSync(manifestPath), 'public/fx/particles/manifest.json provenance manifest must exist');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+    assets: Array<{ cueId: string; file: string; pack: string; author: string; sourceUrl: string }>;
+  };
+
+  const textureSet = new Set<string>();
+  const motionSet = new Set<string>();
+  const motifSet = new Set<string>();
+
+  for (const cueDef of CUES_CATALOG) {
+    const profile = CUE_PARTICLE_PROFILES[cueDef.id];
+    assert.ok(profile, `Missing particle profile for cue ${cueDef.id}`);
+    textureSet.add(profile.textureFile);
+    motionSet.add(profile.motion);
+    motifSet.add(profile.motif);
+
+    // Verify exported normalized WebP sprite exists on disk
+    const assetPath = path.join(rootDir, 'public', profile.textureFile);
+    assert.ok(fs.existsSync(assetPath), `Missing WebP particle texture at ${assetPath}`);
+    assert.ok(fs.statSync(assetPath).size > 512, `WebP particle texture ${profile.textureFile} looks unexpectedly tiny`);
+
+    // Verify provenance entry exists in manifest.json
+    const mEntry = manifest.assets.find((a) => a.cueId === cueDef.id);
+    assert.ok(mEntry, `Missing manifest.json provenance entry for ${cueDef.id}`);
+    assert.equal(mEntry.file, profile.textureFile);
+
+    // Build 3D cue mesh & verify live particle system updates cleanly across presets
+    const cueObj = buildCueStick3D(cueDef.id);
+    const anim = cueObj.userData.cueAnim as {
+      particles?: CueParticleSystem;
+      serpentRig?: { particleSys: CueParticleSystem };
+    };
+    const pSys = anim.particles ?? anim.serpentRig?.particleSys;
+    assert.ok(pSys, `Cue ${cueDef.id} must attach a live CueParticleSystem`);
+    assert.equal(pSys.profile.cueId, cueDef.id);
+
+    const posBefore = Float32Array.from(pSys.positions);
+    updateCueVisuals(cueObj, 0.016, 1.35, 0.45, 'high');
+    updateCueVisuals(cueObj, 0.016, 2.75, 0.8, 'performance');
+    updateCueVisuals(cueObj, 0.016, 4.15, 0.2, 'ultra');
+
+    let moved = false;
+    for (let i = 0; i < pSys.positions.length; i++) {
+      assert.ok(Number.isFinite(pSys.positions[i]), `Non-finite particle position in ${cueDef.id}`);
+      if (Math.abs(pSys.positions[i] - posBefore[i]) > 1e-4) moved = true;
+    }
+    for (let i = 0; i < pSys.count; i++) {
+      assert.ok(Number.isFinite(pSys.sizes[i]) && pSys.sizes[i] >= 0, `Invalid particle size in ${cueDef.id}`);
+      assert.ok(Number.isFinite(pSys.angles[i]), `Invalid particle angle in ${cueDef.id}`);
+      assert.ok(Number.isFinite(pSys.alphas[i]) && pSys.alphas[i] >= 0 && pSys.alphas[i] <= 1, `Invalid particle alpha in ${cueDef.id}`);
+    }
+    assert.ok(moved, `Floating particles for ${cueDef.id} must animate smoothly over time`);
+    disposeObject3D(cueObj);
+  }
+
+  assert.equal(textureSet.size, CUES_CATALOG.length, 'Every single cue must use a unique particle texture file');
+  assert.equal(motionSet.size, CUES_CATALOG.length, 'Every single cue must have a distinct particle motion archetype');
+  assert.equal(motifSet.size, CUES_CATALOG.length, 'Every single cue must have a unique particle motif');
+});
+
+test('CueShowroom displays cue name and stats cleanly without long cue captions', () => {
+  const showroomSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'ui', 'CueShowroom.tsx'), 'utf8');
+  assert.ok(!showroomSrc.includes('cue.subtitle'), 'CueShowroom must not render cue.subtitle');
+  assert.ok(!showroomSrc.includes('cue.description'), 'CueShowroom must not render cue.description');
+  assert.ok(!showroomSrc.includes('cue.vfxSummary'), 'CueShowroom must not render cue.vfxSummary');
+  assert.ok(!showroomSrc.includes('cue.unlockRequirementText'), 'CueShowroom must not render long unlock caption');
+  assert.ok(showroomSrc.includes('cue.name'), 'CueShowroom must render cue.name');
+  assert.ok(showroomSrc.includes('stats.power') && showroomSrc.includes('stats.aim'), 'CueShowroom must render cue stats');
+});
+

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { getCueDef } from '../catalog/CuesCatalog';
 import type { CueDefinition, QualityPreset } from '../core/types';
+import {
+  createCueParticleSystem,
+  updateCueParticleSystem,
+  type CueParticleSystem,
+} from './CueParticles';
 import { createRuneRingMaterial } from './FlipbookVfx';
 import {
   createGlitchChromaticSheathMaterial,
@@ -107,16 +112,7 @@ export interface CueRuntimeAnimState {
     timer: number;
     regen: number;
   }>;
-  motes?: {
-    points: THREE.Points;
-    positions: Float32Array;
-    seeds: Float32Array;
-    count: number;
-    inward: boolean;
-    speed: number;
-    baseOpacity: number;
-    mat: THREE.PointsMaterial;
-  };
+  particles?: CueParticleSystem;
   chargeGlowMeshes: Array<{
     mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
     baseEmissive: number;
@@ -772,6 +768,10 @@ function buildGlitchMonarchCue(
   root.add(reactorLens);
   addRing(totalLength - 0.001, 0.0094, 0.00085, brightCollarRingMat, 22, 3);
 
+  const glitchParticles = createCueParticleSystem('glitch_monarch');
+  root.add(glitchParticles.points);
+  anim.particles = glitchParticles;
+
   return root;
 }
 
@@ -1328,62 +1328,8 @@ export function buildCueStick3D(cueId: string): THREE.Group {
     anim.auraMats.push(mat);
   };
 
-  const attachOrbitingMotes = (opts: {
-    count: number;
-    colorHex: number;
-    size: number;
-    inward?: boolean;
-    speed?: number;
-    opacity?: number;
-  }) => {
-    const positions = new Float32Array(opts.count * 3);
-    const seeds = new Float32Array(opts.count * 4);
-    for (let i = 0; i < opts.count; i++) {
-      // Deterministic distribution along shaft & forearm
-      const t = (i + 0.5) / opts.count;
-      const angle = i * 2.39996; // Golden angle
-      const radius = 0.017 + (i % 5) * 0.0045;
-      const spanX = -0.14 - t * 1.18;
-      seeds[i * 4] = spanX;
-      seeds[i * 4 + 1] = angle;
-      seeds[i * 4 + 2] = radius;
-      seeds[i * 4 + 3] = 0.7 + (i % 4) * 0.28;
-
-      positions[i * 3] = spanX;
-      positions[i * 3 + 1] = Math.sin(angle) * radius;
-      positions[i * 3 + 2] = Math.cos(angle) * radius;
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: opts.colorHex,
-      size: opts.size,
-      transparent: true,
-      opacity: opts.opacity ?? 0.72,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const points = new THREE.Points(geo, mat);
-    points.frustumCulled = false;
-    points.renderOrder = 6;
-    points.userData.isAuraVfx = true;
-    root.add(points);
-
-    anim.motes = {
-      points,
-      positions,
-      seeds,
-      count: opts.count,
-      inward: Boolean(opts.inward),
-      speed: opts.speed ?? 1.4,
-      baseOpacity: opts.opacity ?? 0.72,
-      mat,
-    };
-  };
-
   // =========================================================================
-  // 3. BESPOKE 3D SCULPTURE & SIGNATURE VFX AURAS FOR ALL 12 CUES
+  // 3. BESPOKE 3D SCULPTURE & SIGNATURE VFX AURAS FOR ALL CUES
   // =========================================================================
   if (def.id === 'golden_monarch') {
     for (const cx of [0.705, 0.775, 0.972, 1.298, 1.41]) {
@@ -1447,7 +1393,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 0.55,
       intensity: 0.42,
     });
-    attachOrbitingMotes({ count: 14, colorHex: 0xbae6fd, size: 0.012, speed: 0.75, opacity: 0.55 });
   } else if (def.id === 'phoenix') {
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2;
@@ -1469,7 +1414,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.05,
       intensity: 0.46,
     });
-    attachOrbitingMotes({ count: 16, colorHex: 0xfb923c, size: 0.013, speed: 1.2, opacity: 0.65 });
   } else if (def.id === 'dragons_wrath') {
     for (let i = 0; i < 6; i++) {
       const scaleRing = addTrimRing(0.775 + i * 0.032, 0.0126 + i * 0.0003, 0.0018, accentMetalMat, 8);
@@ -1491,7 +1435,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.25,
       intensity: 0.58,
     });
-    attachOrbitingMotes({ count: 20, colorHex: 0xf97316, size: 0.014, speed: 1.5, opacity: 0.72 });
   } else if (def.id === 'soul_reaper') {
     for (let k = 0; k < 2; k++) {
       const sign = k === 0 ? 1 : -1;
@@ -1517,7 +1460,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 0.9,
       intensity: 0.56,
     });
-    attachOrbitingMotes({ count: 20, colorHex: 0x34d399, size: 0.014, speed: 1.05, opacity: 0.7 });
   } else if (def.id === 'solaris_sovereign') {
     // EXTRAORDINARY: Orbiting twin sunforged solar corona rings + gilded sunburst crests + sunstone pommel
     const coronaGroup = new THREE.Group();
@@ -1568,7 +1510,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.35,
       intensity: 0.72,
     });
-    attachOrbitingMotes({ count: 28, colorHex: 0xfde047, size: 0.016, speed: 1.6, opacity: 0.8 });
   } else if (def.id === 'stormbringer') {
     // LEGEND: Twin Tesla conductor coils + LIVE crackling branching lightning arcs along the shaft!
     const coilPositions = [0.68, 0.74, 0.8, 0.96, 1.31];
@@ -1631,7 +1572,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 2.1,
       intensity: 0.72,
     });
-    attachOrbitingMotes({ count: 28, colorHex: 0x93c5fd, size: 0.015, speed: 2.2, opacity: 0.82 });
   } else if (def.id === 'voidwalker') {
     for (let i = 0; i < 3; i++) {
       const halo = addTrimRing(0.725 + i * 0.024, 0.0175 + i * 0.0022, 0.0014, accentMetalMat, 26);
@@ -1654,7 +1594,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.15,
       intensity: 0.68,
     });
-    attachOrbitingMotes({ count: 26, colorHex: 0xc4b5fd, size: 0.015, speed: 1.35, opacity: 0.78 });
   } else if (def.id === 'diamond_phantom') {
     const prismMat = new THREE.MeshPhysicalMaterial({
       color: 0xf1f7ff,
@@ -1697,7 +1636,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 0.9,
       intensity: 0.56,
     });
-    attachOrbitingMotes({ count: 24, colorHex: 0xf8fafc, size: 0.015, speed: 1.15, opacity: 0.78 });
   } else if (def.id === 'chronos_celestial') {
     // MYTHIC: 3 counter-rotating brushed rose-gold Armillary Astrolabe rings + floating Rune Halo + Hourglass gem!
     const astrolabe = new THREE.Group();
@@ -1756,7 +1694,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.0,
       intensity: 0.72,
     });
-    attachOrbitingMotes({ count: 32, colorHex: 0xfde68a, size: 0.016, speed: 1.25, opacity: 0.84 });
   } else if (def.id === 'eclipse_singularity') {
     // SECRET: Hovering pitch-black Event-Horizon Singularity Core inside the split-open joint,
     // encircled by a tilted glowing crimson-violet Accretion Disk + 6 orbiting fractured obsidian shards!
@@ -1833,14 +1770,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       intensity: 0.85,
       darkCore: true,
     });
-    attachOrbitingMotes({
-      count: 34,
-      colorHex: 0xfb7185,
-      size: 0.016,
-      inward: true,
-      speed: 1.9,
-      opacity: 0.88,
-    });
   } else if (def.id === 'emerald_serpent') {
     // EXTRAORDINARY: Sculpted 3D helical golden serpent coiling the forearm + twin fang guards + clawed jade orb!
     const helixPts: THREE.Vector3[] = [];
@@ -1903,7 +1832,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.25,
       intensity: 0.68,
     });
-    attachOrbitingMotes({ count: 28, colorHex: 0x34d399, size: 0.0155, speed: 1.45, opacity: 0.82 });
   } else if (def.id === 'sakura_katana') {
     // LEGEND: Sculpted brass & obsidian Tsuba sword guard + diamond Tsuka-ito handle bands + sakura blossom halo!
     const tsubaGroup = new THREE.Group();
@@ -1977,7 +1905,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.1,
       intensity: 0.72,
     });
-    attachOrbitingMotes({ count: 32, colorHex: 0xf9a8d4, size: 0.0165, speed: 1.15, opacity: 0.86 });
   } else if (def.id === 'abyssal_leviathan') {
     // MYTHIC: 3-prong sculpted trident fin blades + glowing aqua coral ribs + caged levitating Abyssal Pearl!
     const aquaMat = new THREE.MeshPhysicalMaterial({
@@ -2057,7 +1984,6 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       speed: 1.35,
       intensity: 0.78,
     });
-    attachOrbitingMotes({ count: 32, colorHex: 0x67e8f9, size: 0.016, speed: 1.45, opacity: 0.85 });
   } else if (def.id === 'astral_hypernova') {
     // SECRET: Pulsing miniature White-Gold Star Core inside split-joint cage + 4 platinum starlight blades
     // + orbiting diamond prism satellites + full Prismatic Rainbow-Gold Fresnel Aura!
@@ -2140,16 +2066,20 @@ export function buildCueStick3D(cueId: string): THREE.Group {
       intensity: 0.88,
       rainbow: true,
     });
-    attachOrbitingMotes({ count: 36, colorHex: 0xfef08a, size: 0.017, speed: 1.75, opacity: 0.9 });
   }
+
+  // Attach this cue's unique textured floating particle system (every cue gets its own silhouette + motion!)
+  const particleSys = createCueParticleSystem(def.id);
+  root.add(particleSys.points);
+  anim.particles = particleSys;
 
   return root;
 }
 
 /**
  * Animates a cue stick's live VFX aura sheaths, rotating astrolabe/corona/void rings,
- * crackling Tesla shaft lightning bolts, orbiting micro-motes, and power-charge emissive surge.
- * Zero per-frame heap allocations!
+ * crackling Tesla shaft lightning bolts, unique per-cue textured floating particles,
+ * and power-charge emissive surge. Zero per-frame heap allocations!
  */
 export function updateCueVisuals(
   cueRoot: THREE.Object3D | null,
@@ -2223,34 +2153,9 @@ export function updateCueVisuals(
     }
   }
 
-  // 5. Spiraling aura micro-motes
-  if (anim.motes) {
-    const m = anim.motes;
-    m.points.visible = !isLow;
-    if (m.points.visible) {
-      const pos = m.positions;
-      const seeds = m.seeds;
-      const spd = m.speed * (1 + charge01 * 1.8);
-      for (let i = 0; i < m.count; i++) {
-        const baseX = seeds[i * 4];
-        const baseA = seeds[i * 4 + 1];
-        const baseR = seeds[i * 4 + 2];
-        const rate = seeds[i * 4 + 3];
-
-        const ang = baseA + elapsedTime * spd * rate;
-        const drift = ((elapsedTime * 0.22 * rate + i * 0.17) % 1.0);
-        const rad = m.inward
-          ? Math.max(0.011, baseR * (1.35 - drift * 0.75))
-          : baseR + Math.sin(elapsedTime * 2.2 * rate + i) * 0.004;
-        const x = baseX + (m.inward ? (0.5 - drift) * 0.08 : (drift - 0.5) * 0.12);
-
-        pos[i * 3] = x;
-        pos[i * 3 + 1] = Math.sin(ang) * rad;
-        pos[i * 3 + 2] = Math.cos(ang) * rad;
-      }
-      m.points.geometry.attributes.position.needsUpdate = true;
-      m.mat.opacity = Math.min(1, m.baseOpacity + charge01 * 0.22);
-    }
+  // 5. Unique per-cue textured floating particles (1 draw call, custom motion archetype)
+  if (anim.particles) {
+    updateCueParticleSystem(anim.particles, dt, elapsedTime, charge01, quality);
   }
 
   // 6. Emissive surge when pulling back power

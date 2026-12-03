@@ -1,5 +1,5 @@
 {
-  "version": "1.0-5860ed4",
-  "builtAt": "2026-12-03T00:31:17.794Z",
-  "commitMessage": "Add SDK 34 AI IDE Android Gradle project, Live Resource OTA updater UI & sync scripts"
+  "version": "1.0-650584f",
+  "builtAt": "2026-12-03T02:04:56.988Z",
+  "commitMessage": "Remove hardcoded buildToolsVersion so Android Studio auto-selects installed Build Tools"
 }

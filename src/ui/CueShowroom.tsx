@@ -163,15 +163,10 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
           className="panel inspector-card interactive"
           style={{ borderColor: rarityTheme.tierRank >= 4 ? rarityTheme.border : undefined }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-            <div>
-              <h2 className="display" style={{ margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.05 }}>
-                {cue.name}
-              </h2>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                {cue.subtitle}
-              </div>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <h2 className="display" style={{ margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.05 }}>
+              {cue.name}
+            </h2>
             <span
               className="rarity-tag"
               style={{
@@ -185,27 +180,12 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
             </span>
           </div>
 
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.46 }}>
-            {cue.description}
-          </p>
-
-          <div
-            className="vfx-signature-pill"
-            style={{
-              borderColor: rarityTheme.border,
-              background: rarityTheme.tierRank >= 4 ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.03)',
-            }}
-          >
-            <Sparkles size={13} strokeWidth={1.7} style={{ color: rarityTheme.color, flexShrink: 0 }} />
-            <span>{cue.vfxSummary}</span>
-          </div>
-
           <div className="brass-rule" />
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Spec Tier</span>
+            <span style={{ color: 'var(--text-secondary)' }}>Level</span>
             <span className="mono" style={{ color: 'var(--text-primary)' }}>
-              {unlocked ? `Lv ${level} / ${MAX_CUE_LEVEL}` : cue.unlockRequirementText}
+              {unlocked ? `Lv ${level} / ${MAX_CUE_LEVEL}` : `Lv ${cue.minLevel}`}
             </span>
           </div>
 
