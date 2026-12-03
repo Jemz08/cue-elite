@@ -330,6 +330,25 @@ export const CUES_CATALOG: CueDefinition[] = [
     effectStyle: 'emperor',
     isSecret: true,
   },
+  {
+    id: 'hallow_reaper',
+    name: 'HALLOW REAPER',
+    subtitle: 'Limited Edition Spectral Jack-O’-Lantern',
+    rarity: 'Limited Edition',
+    description:
+      'Gnarled haunted-wood forearm etched with molten flame veins, silver cobwebs, and silhouetted bats, joined by a carved glowing pumpkin orb to a royal purple mummy-wrapped grip blazing from within and crowned with a sculpted jack-o’-lantern pommel and curved flame horn.',
+    vfxSummary: 'Dual Violet Ghost-Mist & Pumpkin-Fire Aura · Orbiting Spirits, Bats & Embers',
+    baseStats: { power: 9.2, aim: 9.2, spin: 9.2, time: 9.0 },
+    maxStats: { power: 10, aim: 10, spin: 10, time: 10 },
+    unlockCost: 8500,
+    unlockRequirementText: 'Limited Edition · 8,500 Coins',
+    minLevel: 1,
+    accentColor: '#FF8A1E',
+    primaryColor: '#7E22CE',
+    secondaryColor: '#2A1816',
+    effectStyle: 'hallow',
+    isLimitedEdition: true,
+  },
 ];
 
 export interface RarityTheme {
@@ -342,6 +361,14 @@ export interface RarityTheme {
 
 export function getRarityTheme(rarity: CueRarity): RarityTheme {
   switch (rarity) {
+    case 'Limited Edition':
+      return {
+        color: '#FFD07B',
+        bg: 'linear-gradient(135deg, rgba(255,115,22,0.34), rgba(147,51,234,0.38))',
+        border: 'rgba(255, 146, 43, 0.78)',
+        glow: '0 0 22px rgba(255, 122, 24, 0.36), 0 0 14px rgba(168, 85, 247, 0.34)',
+        tierRank: 8,
+      };
     case 'Secret':
       return {
         color: '#FDA4AF',
@@ -421,19 +448,21 @@ export function getCueStatsAtLevel(cue: CueDefinition, level: number): CueStats 
 export function getCueUpgradeCost(cue: CueDefinition, currentLevel: number): number {
   if (currentLevel >= MAX_CUE_LEVEL) return 0;
   const rarityBase =
-    cue.rarity === 'Secret'
-      ? 620
-      : cue.rarity === 'Mythic'
-        ? 450
-        : cue.rarity === 'Legend'
-          ? 420
-          : cue.rarity === 'Extraordinary'
-            ? 380
-            : cue.rarity === 'Elite'
-              ? 340
-              : cue.rarity === 'Master'
-                ? 240
-                : 160;
+    cue.rarity === 'Limited Edition'
+      ? 760
+      : cue.rarity === 'Secret'
+        ? 620
+        : cue.rarity === 'Mythic'
+          ? 450
+          : cue.rarity === 'Legend'
+            ? 420
+            : cue.rarity === 'Extraordinary'
+              ? 380
+              : cue.rarity === 'Elite'
+                ? 340
+                : cue.rarity === 'Master'
+                  ? 240
+                  : 160;
   return Math.round((rarityBase * Math.pow(1.45, currentLevel - 1)) / 10) * 10;
 }
 

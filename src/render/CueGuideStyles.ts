@@ -198,6 +198,16 @@ export const CUE_GUIDE_STYLES: Record<string, CueGuideStyle> = {
     ghostRingColor: 0xffd15c,
     widthScale: 1.14,
   },
+  hallow_reaper: {
+    cueId: 'hallow_reaper',
+    styleName: 'Hallow Spectral Flame',
+    patternId: 18,
+    coreColor: 0xffbe3b,
+    accentColor: 0xa855f7,
+    outlineColor: 0x16081f,
+    ghostRingColor: 0xff8a1e,
+    widthScale: 1.16,
+  },
 };
 
 export function getCueGuideStyle(cueId: string): CueGuideStyle {
@@ -380,7 +390,7 @@ void main() {
     vec3 chroma = uColorCore * leftCh + uColorAccent * rightCh;
     col = mix(chroma, vec3(0.95, 0.99, 1.0), spine * 0.65);
     alpha = clamp(max(spine * 0.82, max(leftCh, rightCh) * 0.88) * scan, 0.0, 1.0);
-  } else {
+  } else if (pid == 17) {
     // GOLDEN EMPEROR (17): imperial obsidian-framed 24K gold beam with scrolling ivory-gold dragon scales
     float chev = fract(s * 16.0 - dy * 0.48 - uTime * 2.2);
     float scaleWave = smoothstep(0.12, 0.28, chev) * smoothstep(0.62, 0.4, chev);
@@ -388,6 +398,20 @@ void main() {
     col = mix(uColorAccent, uColorCore * 1.15, clamp(scaleWave * 0.8 + spine * 0.6, 0.0, 1.0));
     col = mix(col, uColorAccent * 1.18, goldTrim * 0.85);
     alpha = clamp(spine * 0.88 + scaleWave * edgeGlow * 0.62 + goldTrim * 0.82, 0.0, 1.0);
+  } else {
+    // HALLOW REAPER (18 - LIMITED EDITION): molten pumpkin-gold flame core wrapped in twisting spectral violet ghost-mist tendrils!
+    float ghostWaveA = sin(s * 18.0 - uTime * 3.1) * 0.64;
+    float ghostWaveB = sin(s * 18.0 - uTime * 3.1 + 3.14159) * 0.64;
+    float tendril = max(
+      smoothstep(0.32, 0.04, abs(ny - ghostWaveA)),
+      smoothstep(0.32, 0.04, abs(ny - ghostWaveB))
+    );
+    float ember = pow(0.5 + 0.5 * sin(s * 24.0 - uTime * 4.8 + ny * 2.2), 3.0);
+    float furnaceCore = smoothstep(0.42, 0.08, dy);
+    vec3 flameCol = mix(vec3(1.0, 0.42, 0.05), vec3(1.18, 0.94, 0.52), clamp(furnaceCore * 0.72 + ember * 0.55, 0.0, 1.0));
+    vec3 mistCol = mix(uColorAccent, vec3(0.92, 0.68, 1.15), tendril * 0.65);
+    col = mix(mistCol, flameCol, clamp(furnaceCore * 0.85 + ember * 0.35, 0.0, 1.0));
+    alpha = clamp(furnaceCore * 0.94 + tendril * 0.88 + ember * edgeGlow * 0.45, 0.0, 1.0);
   }
 
   gl_FragColor = vec4(col, clamp(alpha * uOpacity * endFade, 0.0, 1.0));

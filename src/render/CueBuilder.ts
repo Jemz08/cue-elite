@@ -15,6 +15,7 @@ import {
   getGoldenEmperorShaftRadiusAt,
   GoldenEmperorSerpentRig,
 } from './GoldenEmperorSerpent';
+import { buildHallowReaperCue, HallowReaperRig } from './HallowReaperCue';
 import {
   createCrownEmblemTexture,
   createCueInlayTexture,
@@ -132,6 +133,7 @@ export interface CueRuntimeAnimState {
     mat: THREE.MeshBasicMaterial;
   };
   serpentRig?: GoldenEmperorSerpentRig;
+  hallowRig?: HallowReaperRig;
 }
 
 function getShaftStyle(def: CueDefinition) {
@@ -1043,6 +1045,14 @@ export function buildCueStick3D(cueId: string): THREE.Group {
   }
   if (def.id === 'golden_emperor') {
     return buildGoldenEmperorCue(root, anim);
+  }
+  if (def.id === 'hallow_reaper') {
+    const { rig } = buildHallowReaperCue(root);
+    anim.hallowRig = rig;
+    const ghostParticles = createCueParticleSystem('hallow_reaper');
+    root.add(ghostParticles.points);
+    anim.particles = ghostParticles;
+    return root;
   }
 
   const totalLength = 1.46; // Official 57.5-inch tournament cue
@@ -2233,6 +2243,11 @@ export function updateCueVisuals(
   if (anim.serpentRig) {
     anim.serpentRig.update(dt, elapsedTime, charge01, quality);
   }
+
+  // 10. Limited Edition Hallow Reaper spectral aura, bats, embers & blazing flame horn
+  if (anim.hallowRig) {
+    anim.hallowRig.update(dt, elapsedTime, charge01, quality);
+  }
 }
 
 function resolveCueAnim(cueRoot: THREE.Object3D | null): CueRuntimeAnimState | undefined {
@@ -2246,22 +2261,28 @@ function resolveCueAnim(cueRoot: THREE.Object3D | null): CueRuntimeAnimState | u
 
 /**
  * Fires the cue's equip wake-up animation (e.g. Golden Emperor serpent raises head,
- * opens jaws, and sends a golden energy pulse from tail to head along its scales).
+ * Hallow Reaper sweeps spectral pumpkin-fire along the shaft).
  */
 export function triggerCueEquipAnimation(cueRoot: THREE.Object3D | null): void {
   const anim = resolveCueAnim(cueRoot);
   if (anim?.serpentRig) {
     anim.serpentRig.triggerEquipWake();
   }
+  if (anim?.hallowRig) {
+    anim.hallowRig.triggerEquipWake();
+  }
 }
 
 /**
- * Fires the cue's shot reaction animation (e.g. Golden Emperor serpent briefly recoils
- * its head and flashes golden energy along its scales before smoothly returning to idle).
+ * Fires the cue's shot reaction animation (e.g. Golden Emperor serpent recoil,
+ * Hallow Reaper blazing jack-o'-lantern surge).
  */
 export function triggerCueShotReaction(cueRoot: THREE.Object3D | null, power01 = 0.8): void {
   const anim = resolveCueAnim(cueRoot);
   if (anim?.serpentRig) {
     anim.serpentRig.triggerShotReaction(power01);
+  }
+  if (anim?.hallowRig) {
+    anim.hallowRig.triggerShotReaction(power01);
   }
 }

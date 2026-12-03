@@ -19,7 +19,8 @@ export type CueParticleMotion =
   | 'eclipse_pull'
   | 'hypernova_bloom'
   | 'glitch_packet'
-  | 'emperor_aura';
+  | 'emperor_aura'
+  | 'hallow_haunt';
 
 export interface CueParticleProfile {
   cueId: string;
@@ -411,6 +412,26 @@ export const CUE_PARTICLE_PROFILES: Record<string, CueParticleProfile> = {
     radialMin: 0.019,
     radialMax: 0.034,
     additive: true,
+  },
+  hallow_reaper: {
+    cueId: 'hallow_reaper',
+    textureFile: 'fx/particles/hallow_reaper.webp',
+    motif: 'Haunted Spectral Ghost Wisp',
+    motion: 'hallow_haunt',
+    count: 24,
+    lowCount: 11,
+    colorA: 0xf3e8ff,
+    colorB: 0xa855f7,
+    sizeMin: 0.036,
+    sizeMax: 0.064,
+    opacity: 0.9,
+    speed: 0.72,
+    spinSpeed: 0.25,
+    spanStart: 0.76,
+    spanEnd: 1.44,
+    radialMin: 0.024,
+    radialMax: 0.056,
+    additive: false,
   },
 };
 
@@ -1101,6 +1122,25 @@ export function updateCueParticleSystem(
         angle = phase + t * p.spinSpeed * dir;
         alpha = env * (0.7 + 0.3 * pulse + surge * 0.22);
         cmix = 1.0 - pulse * 0.7;
+        break;
+      }
+
+      case 'hallow_haunt': {
+        // Translucent spectral ghost wisps emerging upright out of the purple mist & floating gently upward
+        const life = (t * 0.21 * rate * (1 + surge * 0.85) + i * 0.147) % 1.0;
+        const env = smoothstep(0.0, 0.18, life) * (1 - smoothstep(0.74, 1.0, life));
+        const sway = Math.sin(t * 2.1 * rate + phase) * 0.012;
+        const ang = baseA + t * spd * 0.55 * rate * dir + Math.sin(life * Math.PI * 2 + phase) * 0.35;
+        const rad = baseR * (0.76 + life * 0.72) + surge * 0.008;
+        x = baseX + (life - 0.38) * 0.11 + sway;
+        y = Math.sin(ang) * rad + life * 0.028;
+        z = Math.cos(ang) * rad + Math.cos(t * 1.7 * rate + phase) * 0.006;
+        // Keep ghosts mostly upright with an eerie gentle tilt (matching the concept sheet spirits!)
+        angle = Math.sin(t * 1.9 * rate + phase) * 0.26;
+        const breathe = 0.82 + 0.18 * Math.sin(t * 3.2 + phase);
+        size = baseSize * (0.64 + Math.sin(life * Math.PI) * 0.56 + surge * 0.32) * breathe;
+        alpha = env * (0.78 + 0.22 * breathe + surge * 0.18);
+        cmix = 0.18 + life * 0.74; // Ghostly pale lavender -> deep haunted amethyst as it fades
         break;
       }
     }

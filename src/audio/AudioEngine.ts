@@ -450,24 +450,27 @@ export class AudioEngine {
       cueEffect === 'abyss' ||
       cueEffect === 'nova' ||
       cueEffect === 'glitch' ||
-      cueEffect === 'emperor';
+      cueEffect === 'emperor' ||
+      cueEffect === 'hallow';
 
     const basePitch =
       cueEffect === 'eclipse'
         ? 58
-        : cueEffect === 'abyss'
-          ? 68
-          : cueEffect === 'venom'
-            ? 92
-            : cueEffect === 'emperor'
-              ? 110
-              : cueEffect === 'storm'
-                ? 124
-                : cueEffect === 'celestial'
-                  ? 146.8
-                  : cueEffect === 'glitch'
-                    ? 155.56
-                    : cueEffect === 'sakura'
+        : cueEffect === 'hallow'
+          ? 73.42
+          : cueEffect === 'abyss'
+            ? 68
+            : cueEffect === 'venom'
+              ? 92
+              : cueEffect === 'emperor'
+                ? 110
+                : cueEffect === 'storm'
+                  ? 124
+                  : cueEffect === 'celestial'
+                    ? 146.8
+                    : cueEffect === 'glitch'
+                      ? 155.56
+                      : cueEffect === 'sakura'
                       ? 164.8
                       : cueEffect === 'nova'
                         ? 174.6
@@ -679,6 +682,24 @@ export class AudioEngine {
           4200
         );
       });
+    } else if (cueEffect === 'hallow') {
+      // LIMITED EDITION (Hallow Reaper): Blazing pumpkin-furnace sub-boom + eerie ghostly whoosh + haunted minor harmonic chime!
+      this.tone(now, 128, 34, 'sine', 0.42 * level, 0.46, worldX);
+      this.filteredWhoosh(now, 360, 2900, 0.25 * level, 0.34, 2.0, worldX);
+      this.filteredWhoosh(now + 0.045, 3200, 740, 0.17 * level, 0.36, 3.8, worldX);
+      // Spectral gothic D-diminished / minor ghost wisps (D5 -> F5 -> Ab5 -> C#6 -> D6)
+      [587.33, 698.46, 830.61, 1108.73, 1174.66].forEach((freq, idx) => {
+        this.tone(
+          now + 0.018 + idx * 0.024,
+          freq,
+          freq * (idx % 2 === 0 ? 0.986 : 1.008),
+          idx % 2 === 0 ? 'sine' : 'triangle',
+          0.082 * level,
+          0.56 + idx * 0.05,
+          worldX,
+          3600
+        );
+      });
     }
   }
 
@@ -877,7 +898,8 @@ export class AudioEngine {
       rarity === 'Extraordinary' ||
       rarity === 'Legend' ||
       rarity === 'Mythic' ||
-      rarity === 'Secret';
+      rarity === 'Secret' ||
+      rarity === 'Limited Edition';
     if (isPrestige) {
       this.duckMusic(0.55, 0.55);
       this.playCueElementalLayer(now + 0.05, 0.72, cueEffect, 0);

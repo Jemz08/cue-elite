@@ -182,7 +182,8 @@ export type CueRarity =
   | 'Extraordinary'
   | 'Legend'
   | 'Mythic'
-  | 'Secret';
+  | 'Secret'
+  | 'Limited Edition';
 
 export type CueEffectStyle =
   | 'flame'
@@ -202,7 +203,8 @@ export type CueEffectStyle =
   | 'abyss'
   | 'nova'
   | 'glitch'
-  | 'emperor';
+  | 'emperor'
+  | 'hallow';
 
 export interface CueStats {
   power: number; // 1..10
@@ -228,6 +230,7 @@ export interface CueDefinition {
   secondaryColor: string;
   effectStyle: CueEffectStyle;
   isSecret?: boolean;
+  isLimitedEdition?: boolean;
 }
 
 export type TableId =

@@ -267,6 +267,20 @@ const EFFECT_PALETTES: Record<string, EffectPalette> = {
     hasTrail: true,
     hasChargeCircle: true,
   },
+  hallow: {
+    hex: 0xff8a1e,
+    hdrPrimary: [2.45, 0.92, 0.16],
+    hdrHot: [1.95, 0.72, 2.75],
+    trailHead: [2.55, 1.25, 0.24],
+    trailTail: [1.18, 0.28, 2.25],
+    burstBook: 'fire-burst',
+    groundBook: 'arcane-vortex',
+    ringStyle: 2,
+    hasTrail: true,
+    hasBolts: true,
+    hasSmoke: true,
+    hasChargeCircle: true,
+  },
 };
 
 const MAX_BURST_PARTICLES = 112;

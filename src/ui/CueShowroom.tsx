@@ -168,7 +168,7 @@ export const CueShowroom: React.FC<CueShowroomProps> = ({
               {cue.name}
             </h2>
             <span
-              className="rarity-tag"
+              className={`rarity-tag ${cue.rarity === 'Limited Edition' ? 'rarity-limited' : ''}`}
               style={{
                 color: rarityTheme.color,
                 background: rarityTheme.bg,

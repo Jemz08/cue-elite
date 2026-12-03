@@ -41,6 +41,9 @@ export function getCueEnvelopeRadiusAt(distFromTip: number): number {
   // Sculpted joint ornaments / halo rings / Tesla coils around 0.68m..0.92m
   if (u >= 0.66 && u <= 0.94) {
     r = Math.max(r, 0.024);
+  } else if (u >= 1.34) {
+    // Sculpted Limited Edition pumpkin pommel & curved flame horn envelope
+    r = Math.max(r, 0.0265);
   } else if (u >= 1.24) {
     // Butt inlays / rings / sculpted ridges
     r = Math.max(r, 0.0195);

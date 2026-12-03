@@ -379,6 +379,112 @@ const FullCueStickSVG: React.FC<{
     );
   }
 
+  if (cueId === 'hallow_reaper') {
+    return (
+      <svg
+        viewBox="0 0 26 260"
+        preserveAspectRatio="none"
+        className="arena-full-cue-svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={shaftId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#140c0b" />
+            <stop offset="45%" stopColor="#35201d" />
+            <stop offset="100%" stopColor="#12090a" />
+          </linearGradient>
+          <linearGradient id={bandId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#4c1d95" />
+            <stop offset="45%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#3b0764" />
+          </linearGradient>
+          <linearGradient id={tipId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fff3b0" />
+            <stop offset="55%" stopColor="#ff8a1e" />
+            <stop offset="100%" stopColor="#ea580c" />
+          </linearGradient>
+        </defs>
+
+        {/* Dark slate tip + gunmetal ferrule */}
+        <path
+          d="M 8.6 9.5 L 8.6 5.0 Q 8.6 2.0 13 2.0 Q 17.4 2.0 17.4 5.0 L 17.4 9.5 Z"
+          fill="#263144"
+        />
+        <polygon points="8.5,9.5 17.5,9.5 17.7,16.5 8.3,16.5" fill="#7c8596" />
+
+        {/* Dark charred gnarled wood shaft & forearm */}
+        <polygon points="8.2,16.5 17.8,16.5 19.6,144 6.4,144" fill={`url(#${shaftId})`} />
+
+        {/* Molten glowing orange carved flame veins along forearm */}
+        <path
+          d="M 10.5 72 Q 16.5 84 9.5 96 Q 17 108 10.2 122"
+          fill="none"
+          stroke="#ff7b00"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 10.5 72 Q 16.5 84 9.5 96 Q 17 108 10.2 122"
+          fill="none"
+          stroke="#ffe066"
+          strokeWidth="0.85"
+          strokeLinecap="round"
+        />
+
+        {/* Silver cobweb hints above mini pumpkin joint */}
+        <path
+          d="M 7.5 130 L 18.5 138 M 18.5 130 L 7.5 138 M 8.5 134 Q 13 137 17.5 134"
+          fill="none"
+          stroke="rgba(226,232,240,0.68)"
+          strokeWidth="0.7"
+        />
+
+        {/* Carved glowing orange mini jack-o'-lantern joint orb */}
+        <ellipse cx="13" cy="150" rx="8.2" ry="7.2" fill="#ea580c" stroke="#475569" strokeWidth="1.0" />
+        <polygon points="9.8,148 11.8,146.8 11.4,149.4" fill="#fff3b0" />
+        <polygon points="16.2,148 14.2,146.8 14.6,149.4" fill="#fff3b0" />
+        <path d="M 9.6 151.8 Q 13 154.6 16.4 151.8" fill="none" stroke="#fff3b0" strokeWidth="1.2" />
+
+        {/* Royal purple criss-cross mummy-wrap grip with fiery orange under-cracks */}
+        <polygon points="6.2,157 19.8,157 20.8,225 5.2,225" fill="#ff7b00" />
+        <polygon points="6.2,157 19.8,157 20.8,225 5.2,225" fill={`url(#${bandId})`} opacity="0.92" />
+        {[164, 174, 184, 194, 204, 214].map((wy, idx) => (
+          <g key={wy}>
+            <line
+              x1="5.8"
+              y1={wy}
+              x2="20.2"
+              y2={wy + (idx % 2 === 0 ? 7 : -7)}
+              stroke="#2e1065"
+              strokeWidth="1.8"
+            />
+            <line
+              x1="6.4"
+              y1={wy + 1.5}
+              x2="19.6"
+              y2={wy + (idx % 2 === 0 ? 8.5 : -5.5)}
+              stroke="#ff9f1c"
+              strokeWidth="0.9"
+              opacity="0.88"
+            />
+          </g>
+        ))}
+
+        {/* Gnarled dark-bark carved jack-o'-lantern butt pommel */}
+        <ellipse cx="13" cy="236" rx="9.6" ry="11.2" fill="#321f1c" stroke="#6b21a8" strokeWidth="0.9" />
+        <polygon points="8.6,232 11.6,230.2 10.8,234.6" fill="#ffe066" />
+        <polygon points="17.4,232 14.4,230.2 15.2,234.6" fill="#ffe066" />
+        <path d="M 8.2 238.5 L 10.5 241.5 L 13 239.2 L 15.5 241.5 L 17.8 238.5" fill="none" stroke="#ff9f1c" strokeWidth="1.6" />
+
+        {/* Curved blazing crescent flame horn at butt apex */}
+        <path
+          d="M 11.2 246 Q 13 255 18.8 258 Q 11.5 259 10.5 247 Z"
+          fill={`url(#${tipId})`}
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 26 260"

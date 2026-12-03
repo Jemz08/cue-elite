@@ -1083,6 +1083,53 @@ body,
   white-space: nowrap;
 }
 
+.rarity-limited {
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rarity-limited::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 24%,
+    rgba(255, 241, 184, 0.44) 50%,
+    transparent 76%
+  );
+  transform: translateX(-125%);
+  animation: limitedSheen 3.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes limitedSheen {
+  0% {
+    transform: translateX(-125%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  52% {
+    transform: translateX(125%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(125%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rarity-limited::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .vfx-signature-pill {
   display: flex;
   align-items: center;

@@ -35,15 +35,22 @@ function installCanvasStub(): void {
     fillStyle: '',
     strokeStyle: '',
     lineWidth: 1,
+    lineCap: 'butt',
     globalAlpha: 1,
     font: '',
     textAlign: 'center',
     textBaseline: 'middle',
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
     fillRect: noop,
     beginPath: noop,
     closePath: noop,
     moveTo: noop,
     lineTo: noop,
+    quadraticCurveTo: noop,
     bezierCurveTo: noop,
     arc: noop,
     fill: noop,
@@ -181,15 +188,16 @@ test('getMenuCuePose rests cleanly above felt, cushions, and rails with zero pen
   }
 });
 
-test('all 18 cues (including Extraordinary, Legend, Mythic, and Secret tiers) build, animate VFX rigs, and preserve fair balance', () => {
+test('all 19 cues (including Extraordinary, Legend, Mythic, Secret, and Limited Edition tiers) build, animate VFX rigs, and preserve fair balance', () => {
   installCanvasStub();
 
-  assert.equal(CUES_CATALOG.length, 18, 'Expected 18 total cues in CUES_CATALOG');
+  assert.equal(CUES_CATALOG.length, 19, 'Expected 19 total cues in CUES_CATALOG');
   const rarities = new Set(CUES_CATALOG.map((c) => c.rarity));
   assert.ok(rarities.has('Extraordinary'), 'Missing Extraordinary rarity tier');
   assert.ok(rarities.has('Legend'), 'Missing Legend rarity tier');
   assert.ok(rarities.has('Mythic'), 'Missing Mythic rarity tier');
   assert.ok(rarities.has('Secret'), 'Missing Secret rarity tier');
+  assert.ok(rarities.has('Limited Edition'), 'Missing Limited Edition rarity tier');
 
   const starterMult = getCueGameplayMultipliers(getCueStatsAtLevel(getCueDef('golden_monarch'), 1));
 
@@ -422,7 +430,7 @@ test('GOLDEN EMPEROR cue builds separate living 3D articulated serpent with Catm
   assert.equal(parent.children.length, 0, 'disposeObject3D must cleanly detach and release cue resources');
 });
 
-test('All 18 cues have unique particle textures, distinct motion archetypes, verified WebP assets, and smooth runtime updates', () => {
+test('All 19 cues have unique particle textures, distinct motion archetypes, verified WebP assets, and smooth runtime updates', () => {
   installCanvasStub();
   const rootDir = process.cwd();
   const manifestPath = path.join(rootDir, 'public', 'fx', 'particles', 'manifest.json');
@@ -486,6 +494,45 @@ test('All 18 cues have unique particle textures, distinct motion archetypes, ver
   assert.equal(motifSet.size, CUES_CATALOG.length, 'Every single cue must have a unique particle motif');
 });
 
+test('HALLOW REAPER Limited Edition cue builds sculpted jack-o-lantern pommel, curved flame horn, purple mummy wrap, mini pumpkin joint, flapping bats, dual spectral aura, and ghost particles', () => {
+  installCanvasStub();
+  const def = getCueDef('hallow_reaper');
+  assert.equal(def.rarity, 'Limited Edition');
+  assert.equal(def.isLimitedEdition, true);
+  assert.ok(def.unlockCost >= 8000, 'Limited Edition cue must be premium-priced');
+  assert.equal(def.effectStyle, 'hallow');
+
+  const cue = buildCueStick3D('hallow_reaper');
+  const names = new Set<string>();
+  cue.traverse((o) => {
+    if (o.name) names.add(o.name);
+  });
+
+  for (const required of [
+    'HallowGnarledForearm',
+    'HallowFlameRoot_0',
+    'HallowMiniPumpkinJoint',
+    'HallowPurpleMummyWrap',
+    'HallowButtPumpkinPommel',
+    'HallowBlazingFlameHorn',
+    'HallowDualSpectralAura',
+    'HallowSpectralRibbon_0',
+    'HallowBat_0',
+    'HallowEmberSparks',
+  ]) {
+    assert.ok(names.has(required), `Missing required sculpted HALLOW REAPER part: ${required}`);
+  }
+
+  // Trigger equip wake & shot reaction and step smoothly across quality presets
+  triggerCueEquipAnimation(cue);
+  updateCueVisuals(cue, 0.016, 0.5, 0.25, 'ultra');
+  triggerCueShotReaction(cue, 0.95);
+  updateCueVisuals(cue, 0.016, 1.2, 0.95, 'high');
+  updateCueVisuals(cue, 0.016, 2.0, 0.0, 'performance');
+
+  disposeObject3D(cue);
+});
+
 test('CueShowroom displays cue name and stats cleanly without long cue captions', () => {
   const showroomSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'ui', 'CueShowroom.tsx'), 'utf8');
   assert.ok(!showroomSrc.includes('cue.subtitle'), 'CueShowroom must not render cue.subtitle');
@@ -497,21 +544,21 @@ test('CueShowroom displays cue name and stats cleanly without long cue captions'
 });
 
 
-test('all 18 cues have a unique bespoke aim guideline style', async () => {
+test('all 19 cues have a unique bespoke aim guideline style', async () => {
   const { CUE_GUIDE_STYLES, getCueGuideStyle } = await import('../src/render/CueGuideStyles');
-  assert.equal(CUES_CATALOG.length, 18);
+  assert.equal(CUES_CATALOG.length, 19);
   const patterns = new Set<number>();
   const names = new Set<string>();
   for (const cue of CUES_CATALOG) {
     const style = CUE_GUIDE_STYLES[cue.id];
     assert.ok(style, `missing guideline style for ${cue.id}`);
     assert.equal(getCueGuideStyle(cue.id).cueId, cue.id);
-    assert.ok(style.patternId >= 0 && style.patternId <= 17);
+    assert.ok(style.patternId >= 0 && style.patternId <= 18);
     patterns.add(style.patternId);
     names.add(style.styleName);
   }
-  assert.equal(patterns.size, 18, 'every cue needs a distinct shader pattern');
-  assert.equal(names.size, 18, 'every cue needs a distinct style name');
+  assert.equal(patterns.size, 19, 'every cue needs a distinct shader pattern');
+  assert.equal(names.size, 19, 'every cue needs a distinct style name');
 });
 
 test('GameHUD separates TOP/3D loop from the lower-left FREE button and exposes in-game settings', () => {
