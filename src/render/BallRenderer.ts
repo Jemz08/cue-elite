@@ -117,7 +117,10 @@ export class BallRenderer {
   }
 
   syncPoses(poses: readonly BallVisualPose[]): void {
+    // Track active rack ball IDs so switching from 8-Ball -> 9-Ball/10-Ball hides unused balls cleanly
+    let activeMask = 0;
     for (const p of poses) {
+      activeMask |= 1 << p.id;
       const mesh = this.ballMeshes.get(p.id);
       const shadow = this.shadowMeshes.get(p.id);
       if (!mesh || !shadow) continue;
@@ -138,6 +141,14 @@ export class BallRenderer {
       if (aboveFelt) {
         shadow.position.set(p.x, TABLE_SURFACE_Y + 0.0007, p.z);
       }
+    }
+
+    for (let id = 0; id <= 15; id++) {
+      if ((activeMask & (1 << id)) !== 0) continue;
+      const mesh = this.ballMeshes.get(id as BallId);
+      const shadow = this.shadowMeshes.get(id as BallId);
+      if (mesh) mesh.visible = false;
+      if (shadow) shadow.visible = false;
     }
   }
 

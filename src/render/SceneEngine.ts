@@ -17,6 +17,7 @@ import type {
   CameraMode,
   GameMode,
   MatchState,
+  PoolRuleSet,
   QualityPreset,
   SaveData,
   SpinInput,
@@ -458,6 +459,7 @@ export class SceneEngine {
       this.activeCuePivot.add(this.activeCueMesh);
       this.effects.prewarmForCueEffect(getCueDef(cueId).effectStyle);
     }
+    this.aimVisuals.setCueStyle(cueId);
     triggerCueEquipAnimation(this.activeCueMesh);
     if (this.showroomCueId === cueId && this.showroomCueMesh) {
       triggerCueEquipAnimation(this.showroomCueMesh);
@@ -529,9 +531,10 @@ export class SceneEngine {
     }
   }
 
-  /** Launch a new match (Quick Play, AI Match, Practice, or Tournament Round) */
+  /** Launch a new match (Quick Play, AI Match, Practice, or Tournament Round) in 8-Ball, 9-Ball, or 10-Ball */
   startMatch(options: {
     mode: GameMode;
+    ruleSet?: PoolRuleSet;
     difficulty: AIDifficulty;
     opponentName?: string;
     tournamentRound?: number;
@@ -564,6 +567,7 @@ export class SceneEngine {
 
     this.match.startMatch({
       mode: options.mode,
+      ruleSet: options.ruleSet ?? '8ball',
       difficulty: options.difficulty,
       playerName: this.saveSnapshot.playerName,
       opponentName: options.opponentName,
@@ -577,10 +581,17 @@ export class SceneEngine {
     this.events.emit('audio:rackLoad', {});
   }
 
+  /** Live-update the background 3D menu table rack when switching between 8-Ball, 9-Ball, and 10-Ball */
+  setMenuPreviewRuleSet(ruleSet: PoolRuleSet): void {
+    if (this.currentScreen === 'PLAYING') return;
+    this.match.enterMenu(2026, ruleSet);
+  }
+
   rematch(): void {
     const s = this.match.getState();
     this.startMatch({
       mode: s.mode,
+      ruleSet: s.ruleSet,
       difficulty: s.difficulty,
       opponentName: s.playerNames[1],
       tournamentRound: s.tournamentRound,
@@ -588,7 +599,7 @@ export class SceneEngine {
     });
   }
 
-  returnToMenu(): void {
+  returnToMenu(ruleSet?: PoolRuleSet): void {
     this.isReplaying = false;
     this.replayRestoreBalls = null;
     this.pendingAI = null;
@@ -604,7 +615,7 @@ export class SceneEngine {
       this.setEquippedCue(this.saveSnapshot.equippedCueId);
     }
     this.currentScreen = 'MENU';
-    this.match.enterMenu(2026);
+    this.match.enterMenu(2026, ruleSet);
     this.cameraCtrl.setMode('MENU_ORBIT');
   }
 
@@ -736,13 +747,17 @@ export class SceneEngine {
 
   toggleCameraView(): CameraMode {
     if (this.currentScreen !== 'PLAYING') return this.cameraCtrl.getMode();
-    const next: 'AIM' | 'TOP_VIEW' | 'FREE_VIEW' =
-      this.preferredPlayCamera === 'AIM'
-        ? 'TOP_VIEW'
-        : this.preferredPlayCamera === 'TOP_VIEW'
-          ? 'FREE_VIEW'
-          : 'AIM';
+    const next: 'AIM' | 'TOP_VIEW' =
+      this.preferredPlayCamera === 'TOP_VIEW' ? 'AIM' : 'TOP_VIEW';
     return this.setPlayCameraMode(next);
+  }
+
+  toggleFreeCameraView(): CameraMode {
+    if (this.currentScreen !== 'PLAYING') return this.cameraCtrl.getMode();
+    if (this.preferredPlayCamera === 'FREE_VIEW') {
+      return this.setPlayCameraMode('TOP_VIEW');
+    }
+    return this.setPlayCameraMode('FREE_VIEW');
   }
 
   orbitFreeCamera(dx: number, dy: number): void {
@@ -980,6 +995,7 @@ export class SceneEngine {
       table: this.physics.table,
       difficulty: state.difficulty,
       aiGroup: state.groups[1],
+      ruleSet: state.ruleSet,
       isBreakShot: state.isBreakShot,
       ballInHand: state.ballInHand,
       kitchenOnly: state.kitchenOnly,

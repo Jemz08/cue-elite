@@ -11,6 +11,7 @@ import {
   Minimize2,
   RefreshCw,
   RotateCcw,
+  Settings,
   Sparkles,
   Undo2,
   X,
@@ -18,6 +19,7 @@ import {
 import { CUES_CATALOG, getCueDef } from '../catalog/CuesCatalog';
 import type {
   AIDifficulty,
+  AimWheelPosition,
   BallGroup,
   BallId,
   BallState,
@@ -26,6 +28,7 @@ import type {
   SpinInput,
 } from '../core/types';
 import type { MatchRewardResult } from '../progression/ProgressionSystem';
+import { getLowestRemainingBallId } from '../rules/RotationRules';
 import { RealBallIcon } from './RealBallIcon';
 
 export type PlayCameraSelection = 'AIM' | 'TOP_VIEW' | 'FREE_VIEW';
@@ -40,6 +43,7 @@ interface GameHUDProps {
   spin: SpinInput;
   fineAim: boolean;
   cameraSelection: PlayCameraSelection;
+  aimWheelPosition: AimWheelPosition;
   isFullscreen: boolean;
   canReplay: boolean;
   callout: { title: string; subtitle?: string; tone: 'neutral' | 'positive' | 'foul' } | null;
@@ -52,6 +56,7 @@ interface GameHUDProps {
   onToggleFineAim: () => void;
   onSelectCameraMode: (mode: PlayCameraSelection) => void;
   onQuickEquipCue: (cueId: string) => void;
+  onOpenSettings: () => void;
   onResetCamera: () => void;
   onToggleLandscapeFullscreen: () => void;
   onReplayLastShot: () => void;
@@ -65,6 +70,9 @@ interface GameHUDProps {
 
 const SOLID_IDS: BallId[] = [1, 2, 3, 4, 5, 6, 7];
 const STRIPE_IDS: BallId[] = [9, 10, 11, 12, 13, 14, 15];
+const ROTATION_LEFT_IDS: BallId[] = [1, 2, 3, 4, 5];
+const ROTATION_RIGHT_9_IDS: BallId[] = [6, 7, 8, 9];
+const ROTATION_RIGHT_10_IDS: BallId[] = [6, 7, 8, 9, 10];
 const AIM_WHEEL_PITCH_PX = 28;
 
 function hapticTap(ms: number): void {
@@ -463,11 +471,48 @@ FullCueStickSVG.displayName = 'FullCueStickSVG';
  * Repeating machined knurling ridge strip for the cylindrical Aim Wheel
  * (matching Attachment #1: 1 full-height embossed rib + 5 fine shorter grooves every 28px).
  */
-const AimWheelKnurlStrip: React.FC<{ offsetPx: number }> = React.memo(({ offsetPx }) => {
+const AimWheelKnurlStrip: React.FC<{
+  offsetPx: number;
+  orientation?: 'horizontal' | 'vertical';
+}> = React.memo(({ offsetPx, orientation = 'horizontal' }) => {
   const uid = useId().replace(/:/g, '');
   const patId = `knurl-pat-${uid}`;
   // Wrap cleanly across one pitch so the strip scrolls infinitely with zero seam
   const wrapped = ((offsetPx % AIM_WHEEL_PITCH_PX) + AIM_WHEEL_PITCH_PX) % AIM_WHEEL_PITCH_PX;
+
+  if (orientation === 'vertical') {
+    return (
+      <svg
+        className="arena-aim-wheel-svg vertical"
+        style={{
+          transform: `translate3d(0, ${wrapped - AIM_WHEEL_PITCH_PX}px, 0)`,
+        }}
+        aria-hidden="true"
+      >
+        <defs>
+          <pattern
+            id={patId}
+            width="36"
+            height={AIM_WHEEL_PITCH_PX}
+            patternUnits="userSpaceOnUse"
+          >
+            {/* Major full-width horizontal raised machined ridge */}
+            <rect x="3.5" y="0.8" width="29" height="1.15" rx="0.55" fill="rgba(255,255,255,0.72)" />
+            <rect x="3.5" y="2.0" width="29" height="1.25" rx="0.55" fill="rgba(12,16,24,0.68)" />
+
+            {/* 5 fine shorter horizontal recessed micro-grooves */}
+            {[7.0, 11.2, 15.4, 19.6, 23.8].map((gy) => (
+              <g key={gy}>
+                <rect x="8.5" y={gy} width="19" height="0.95" rx="0.45" fill="rgba(16,20,30,0.48)" />
+                <rect x="8.5" y={gy + 0.95} width="19" height="0.7" rx="0.35" fill="rgba(255,255,255,0.28)" />
+              </g>
+            ))}
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="100%" height="100%" fill={`url(#${patId})`} />
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -513,6 +558,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   spin,
   fineAim,
   cameraSelection,
+  aimWheelPosition,
   isFullscreen,
   canReplay,
   callout,
@@ -525,6 +571,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleFineAim,
   onSelectCameraMode,
   onQuickEquipCue,
+  onOpenSettings,
   onResetCamera,
   onToggleLandscapeFullscreen,
   onReplayLastShot,
@@ -553,14 +600,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const lastDetentBucketRef = useRef(0);
   const spinPointerId = useRef<number | null>(null);
   const wheelPointerId = useRef<number | null>(null);
-  const wheelLastXRef = useRef(0);
+  const wheelLastAxisRef = useRef(0);
   const wheelAccumNotchRef = useRef(0);
+  const lastStandardCamRef = useRef<'TOP_VIEW' | 'AIM'>('TOP_VIEW');
 
   const canShoot =
     (matchState.phase === 'AIMING' || matchState.phase === 'SHOT_PREP') &&
     (matchState.activeTurn === 0 || matchState.mode === 'practice');
 
   const isFreeView = cameraSelection === 'FREE_VIEW';
+  if (cameraSelection === 'TOP_VIEW' || cameraSelection === 'AIM') {
+    lastStandardCamRef.current = cameraSelection;
+  }
 
   const isBallInHand =
     matchState.phase === 'BALL_IN_HAND' &&
@@ -581,6 +632,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     return set;
   }, [balls]);
 
+  const isRotationMode = matchState.ruleSet === '9ball' || matchState.ruleSet === '10ball';
+  const lowestRotationBall = useMemo(
+    () => (isRotationMode ? getLowestRemainingBallId(balls) : null),
+    [balls, isRotationMode]
+  );
+
   const activeCueDef = getCueDef(equippedCueId);
 
   const unlockedCueDefs = useMemo(() => {
@@ -588,8 +645,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     return CUES_CATALOG.filter((c) => unlockedSet.has(c.id));
   }, [unlockedCues]);
 
-  // Render the 7 recessed circular ball slots with real 3D glossy Aramith balls
+  // Render recessed circular ball slots:
+  // - 8-Ball: 7 Solids (1..7) on left & 7 Stripes (9..15) on right
+  // - 9-Ball / 10-Ball: Rotation rack tracker (1..5 left, 6..9 or 6..10 right) highlighting lowest target ball
   const renderBallSlots = (group: BallGroup | null, slotSide: 'left' | 'right') => {
+    if (isRotationMode) {
+      const list =
+        slotSide === 'left'
+          ? ROTATION_LEFT_IDS
+          : matchState.ruleSet === '10ball'
+            ? ROTATION_RIGHT_10_IDS
+            : ROTATION_RIGHT_9_IDS;
+      return (
+        <div
+          className="arena-ball-slots rotation-slots"
+          aria-label={`${matchState.ruleSet === '9ball' ? '9-Ball' : '10-Ball'} remaining balls`}
+        >
+          {list.map((id) => {
+            const isPotted = pocketedSet.has(id);
+            const isNext = !isPotted && lowestRotationBall === id;
+            return (
+              <div key={id} className={`arena-ball-well ${isNext ? 'next-target-well' : ''}`}>
+                {!isPotted ? (
+                  <span className={`arena-well-ball ${isNext ? 'eight-ready' : ''}`}>
+                    <RealBallIcon id={id} size={18} />
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
     const isPractice = matchState.mode === 'practice';
     const isOpenTable = !isPractice && !group;
 
@@ -697,7 +785,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     onReleaseShot();
   };
 
-  // 1:1 Direct Manipulation on the BOTTOM Machined Metallic Knurled Aim Wheel
+  // 1:1 Direct Manipulation on the Machined Metallic Knurled Aim Wheel (Bottom Horizontal OR Right Vertical)
   const handleWheelDown = (e: React.PointerEvent) => {
     if (!canShoot || isFreeView) return;
     e.stopPropagation();
@@ -705,7 +793,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     setCueDrawerOpen(false);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     wheelPointerId.current = e.pointerId;
-    wheelLastXRef.current = e.clientX;
+    wheelLastAxisRef.current = aimWheelPosition === 'right' ? e.clientY : e.clientX;
     wheelAccumNotchRef.current = 0;
     setIsRollingWheel(true);
   };
@@ -713,15 +801,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const handleWheelMove = (e: React.PointerEvent) => {
     if (wheelPointerId.current !== e.pointerId) return;
     e.stopPropagation();
-    const dx = e.clientX - wheelLastXRef.current;
-    wheelLastXRef.current = e.clientX;
-    if (dx === 0) return;
+    const currentAxis = aimWheelPosition === 'right' ? e.clientY : e.clientX;
+    const delta = currentAxis - wheelLastAxisRef.current;
+    wheelLastAxisRef.current = currentAxis;
+    if (delta === 0) return;
 
-    setWheelOffsetPx((prev) => prev + dx);
+    setWheelOffsetPx((prev) => prev + delta);
     // Silky micro-precision rotation (~0.00095 rad per CSS pixel)
-    onWheelRotateAim(dx * 0.00095);
+    onWheelRotateAim(delta * 0.00095);
 
-    wheelAccumNotchRef.current += dx;
+    wheelAccumNotchRef.current += delta;
     if (Math.abs(wheelAccumNotchRef.current) >= AIM_WHEEL_PITCH_PX) {
       wheelAccumNotchRef.current %= AIM_WHEEL_PITCH_PX;
       hapticTap(4);
@@ -771,16 +860,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     matchState.tournamentRound
   );
   const opponentLevel = getOpponentLevel(matchState.difficulty);
+  const ruleBadgeShort =
+    matchState.ruleSet === '9ball' ? '9B' : matchState.ruleSet === '10ball' ? '10B' : '8B';
 
-  const cycleCameraMode = () => {
+  // Right-rail camera button ONLY toggles TOP <-> 3D (FREE is separated on lower-left!)
+  const toggleTop3DCamera = () => {
     hapticTap(5);
-    const next: PlayCameraSelection =
+    const next: 'TOP_VIEW' | 'AIM' =
       cameraSelection === 'TOP_VIEW'
         ? 'AIM'
         : cameraSelection === 'AIM'
-          ? 'FREE_VIEW'
-          : 'TOP_VIEW';
+          ? 'TOP_VIEW'
+          : lastStandardCamRef.current;
+    lastStandardCamRef.current = next;
     onSelectCameraMode(next);
+  };
+
+  // Dedicated lower-left FREE 360-orbit toggle button
+  const toggleFreeCamera = () => {
+    hapticTap(6);
+    if (cameraSelection === 'FREE_VIEW') {
+      onSelectCameraMode(lastStandardCamRef.current);
+    } else {
+      onSelectCameraMode('FREE_VIEW');
+    }
   };
 
   // Stack up to 11 pocketed balls cleanly ball-to-ball inside the right chrome return rail
@@ -789,27 +892,43 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   return (
     <div className="hud-root hud-arena">
       {/* =====================================================================
-          TOP BROADCAST BAR (Green Menu | Scoreboard + 7 Real Ball Wells | 3D Spin Ball)
+          TOP BROADCAST BAR (Green Menu + Settings | Scoreboard | 3D Spin Ball)
           ===================================================================== */}
       <div className="hud-arena-top">
-        {/* Top-Left Glossy Green Hamburger Menu Button */}
-        <button
-          className="arena-menu-btn interactive"
-          onClick={() => {
-            hapticTap(6);
-            setSpinOpen(false);
-            setCueDrawerOpen(false);
-            setPaused(true);
-          }}
-          aria-label="Open match menu"
-          title="Match Menu"
-        >
-          <span className="arena-hamburger">
-            <span />
-            <span />
-            <span />
-          </span>
-        </button>
+        {/* Top-Left Glossy Green Menu + Quick In-Game Settings Gear */}
+        <div className="arena-top-left-group">
+          <button
+            className="arena-menu-btn interactive"
+            onClick={() => {
+              hapticTap(6);
+              setSpinOpen(false);
+              setCueDrawerOpen(false);
+              setPaused(true);
+            }}
+            aria-label="Open match menu"
+            title="Match Menu"
+          >
+            <span className="arena-hamburger">
+              <span />
+              <span />
+              <span />
+            </span>
+          </button>
+
+          <button
+            className="arena-settings-btn interactive"
+            onClick={() => {
+              hapticTap(5);
+              setSpinOpen(false);
+              setCueDrawerOpen(false);
+              onOpenSettings();
+            }}
+            aria-label="Open settings"
+            title="In-Game Settings"
+          >
+            <Settings size={17} strokeWidth={1.9} />
+          </button>
+        </div>
 
         {/* Center Arena Broadcast Scoreboard */}
         <div className="arena-scoreboard interactive">
@@ -864,7 +983,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {/* Center Stakes / Pot Medallion */}
           <div className="arena-pot-badge" aria-label={`Match stakes ${stakesText}`}>
             <CoinStackIcon />
-            <span className="arena-pot-text mono">{stakesText}</span>
+            <span className="arena-pot-text mono">
+              {isRotationMode ? `${ruleBadgeShort} · ${stakesText}` : stakesText}
+            </span>
           </div>
 
           {/* Right Wing: Opponent (or Practice Rack Info) */}
@@ -899,7 +1020,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </svg>
               <div className="arena-avatar-portrait opponent">
                 <span>
-                  {matchState.mode === 'practice' ? '8B' : getInitials(matchState.playerNames[1])}
+                  {matchState.mode === 'practice' ? ruleBadgeShort : getInitials(matchState.playerNames[1])}
                 </span>
               </div>
             </div>
@@ -1019,7 +1140,48 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* =====================================================================
-          RIGHT EDGE: BLUE QUICK-CUE BUTTON + CAMERA TOGGLE + CHROME BALL-RETURN RAIL
+          LOWER-LEFT DEDICATED FREE ORBIT VIEW BUTTON (Separated from TOP <-> 3D!)
+          ===================================================================== */}
+      {!isMatchEnded && !paused && (
+        <button
+          className={`arena-free-btn interactive ${isFreeView ? 'active' : ''}`}
+          onClick={toggleFreeCamera}
+          aria-label={isFreeView ? 'Exit free orbit view' : 'Enter free orbit view'}
+          title="Free 360° Orbit View"
+        >
+          <Compass size={14} strokeWidth={2} />
+          <span>FREE</span>
+        </button>
+      )}
+
+      {/* =====================================================================
+          RIGHT-SIDE VERTICAL PRECISION AIM WHEEL (When enabled in Settings!)
+          ===================================================================== */}
+      {aimWheelPosition === 'right' &&
+        canShoot &&
+        !isFreeView &&
+        !isBallInHand &&
+        !paused &&
+        !isMatchEnded && (
+          <div
+            className={`arena-aim-wheel-shell vertical interactive ${isRollingWheel ? 'rolling' : ''}`}
+            onPointerDown={handleWheelDown}
+            onPointerMove={handleWheelMove}
+            onPointerUp={handleWheelUp}
+            onPointerCancel={handleWheelUp}
+            role="slider"
+            aria-label="Precision aim wheel — drag up or down to fine-tune aim"
+            aria-valuetext="Fine aim vertical roller"
+          >
+            <div className="arena-aim-wheel-drum vertical">
+              <AimWheelKnurlStrip offsetPx={wheelOffsetPx} orientation="vertical" />
+              <div className="arena-aim-wheel-lighting vertical" aria-hidden="true" />
+            </div>
+          </div>
+        )}
+
+      {/* =====================================================================
+          RIGHT EDGE: BLUE QUICK-CUE BUTTON + TOP/3D CAMERA TOGGLE + CHROME BALL-RETURN RAIL
           ===================================================================== */}
       {!isMatchEnded && !paused && (
         <div className="hud-right-rail">
@@ -1037,22 +1199,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <CrossedCuesIcon />
           </button>
 
-          {/* Compact Camera Switcher Chip (TOP / 3D / FREE) */}
+          {/* Compact TOP <-> 3D Camera Loop Chip (FREE is separated on lower-left!) */}
           <button
-            className="arena-cam-chip interactive"
-            onClick={cycleCameraMode}
-            aria-label="Switch camera view"
-            title="Switch Camera (Top / 3D Aim / Free Orbit)"
+            className={`arena-cam-chip interactive ${!isFreeView ? 'active-view' : ''}`}
+            onClick={toggleTop3DCamera}
+            aria-label="Switch between Top and 3D camera"
+            title="Toggle Top View / 3D Aim Camera"
           >
-            {cameraSelection === 'TOP_VIEW' ? (
+            {(isFreeView ? lastStandardCamRef.current : cameraSelection) === 'TOP_VIEW' ? (
               <Eye size={13} strokeWidth={2} />
-            ) : cameraSelection === 'AIM' ? (
-              <Camera size={13} strokeWidth={2} />
             ) : (
-              <Compass size={13} strokeWidth={2} />
+              <Camera size={13} strokeWidth={2} />
             )}
             <span>
-              {cameraSelection === 'TOP_VIEW' ? 'TOP' : cameraSelection === 'AIM' ? '3D' : 'FREE'}
+              {(isFreeView ? lastStandardCamRef.current : cameraSelection) === 'TOP_VIEW'
+                ? 'TOP'
+                : '3D'}
             </span>
           </button>
 
@@ -1238,26 +1400,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* =====================================================================
-          BOTTOM PRECISION AIM WHEEL (Matching Ref #1) + CONTEXT PILLS
+          BOTTOM PRECISION AIM WHEEL (When position='bottom') + CONTEXT PILLS
           ===================================================================== */}
       <div className="hud-arena-bottom">
-        {canShoot && !isFreeView && !isBallInHand && !paused && !isMatchEnded && (
-          <div
-            className={`arena-aim-wheel-shell interactive ${isRollingWheel ? 'rolling' : ''}`}
-            onPointerDown={handleWheelDown}
-            onPointerMove={handleWheelMove}
-            onPointerUp={handleWheelUp}
-            onPointerCancel={handleWheelUp}
-            role="slider"
-            aria-label="Precision aim wheel — drag left or right to fine-tune aim"
-            aria-valuetext="Fine aim roller"
-          >
-            <div className="arena-aim-wheel-drum">
-              <AimWheelKnurlStrip offsetPx={wheelOffsetPx} />
-              <div className="arena-aim-wheel-lighting" aria-hidden="true" />
+        {aimWheelPosition === 'bottom' &&
+          canShoot &&
+          !isFreeView &&
+          !isBallInHand &&
+          !paused &&
+          !isMatchEnded && (
+            <div
+              className={`arena-aim-wheel-shell interactive ${isRollingWheel ? 'rolling' : ''}`}
+              onPointerDown={handleWheelDown}
+              onPointerMove={handleWheelMove}
+              onPointerUp={handleWheelUp}
+              onPointerCancel={handleWheelUp}
+              role="slider"
+              aria-label="Precision aim wheel — drag left or right to fine-tune aim"
+              aria-valuetext="Fine aim roller"
+            >
+              <div className="arena-aim-wheel-drum">
+                <AimWheelKnurlStrip offsetPx={wheelOffsetPx} orientation="horizontal" />
+                <div className="arena-aim-wheel-lighting" aria-hidden="true" />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {canBreakDragCueBall && !isFreeView && !paused && !isMatchEnded && (
           <div className="surface-bar arena-context-pill arena-break-chip">
@@ -1273,9 +1440,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               className="btn btn-primary btn-sm"
               style={{ minHeight: 26, padding: '0 11px', borderRadius: 999 }}
-              onClick={() => onSelectCameraMode('TOP_VIEW')}
+              onClick={toggleFreeCamera}
             >
-              Top View
+              Exit Free
             </button>
           </div>
         )}
@@ -1375,6 +1542,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             <button className="btn btn-primary" onClick={() => setPaused(false)}>
               Resume Match
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setPaused(false);
+                onOpenSettings();
+              }}
+            >
+              <Settings size={15} strokeWidth={1.8} />
+              Settings
             </button>
             <button
               className="btn btn-secondary"

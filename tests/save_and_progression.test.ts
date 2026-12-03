@@ -98,3 +98,18 @@ test('table unlock, daily reward duplicate guard, and 3-round tournament victory
   bracket = recordTournamentPlayerResult(bracket, true);
   assert.equal(bracket.champion, true);
 });
+
+test('SaveManager persists and sanitizes controls.aimWheelPosition', () => {
+  const storage = new MockStorage();
+  const manager = new SaveManager(storage);
+  const fresh = manager.load().data;
+  assert.equal(fresh.controls.aimWheelPosition, 'bottom');
+
+  manager.save({ ...fresh, controls: { ...fresh.controls, aimWheelPosition: 'right' } });
+  assert.equal(new SaveManager(storage).load().data.controls.aimWheelPosition, 'right');
+
+  const raw = JSON.parse(storage.getItem([...storage.store.keys()][0])!);
+  raw.controls.aimWheelPosition = 'sideways';
+  storage.setItem([...storage.store.keys()][0], JSON.stringify(raw));
+  assert.equal(new SaveManager(storage).load().data.controls.aimWheelPosition, 'bottom');
+});

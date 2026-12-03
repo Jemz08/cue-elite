@@ -496,3 +496,33 @@ test('CueShowroom displays cue name and stats cleanly without long cue captions'
   assert.ok(showroomSrc.includes('stats.power') && showroomSrc.includes('stats.aim'), 'CueShowroom must render cue stats');
 });
 
+
+test('all 18 cues have a unique bespoke aim guideline style', async () => {
+  const { CUE_GUIDE_STYLES, getCueGuideStyle } = await import('../src/render/CueGuideStyles');
+  assert.equal(CUES_CATALOG.length, 18);
+  const patterns = new Set<number>();
+  const names = new Set<string>();
+  for (const cue of CUES_CATALOG) {
+    const style = CUE_GUIDE_STYLES[cue.id];
+    assert.ok(style, `missing guideline style for ${cue.id}`);
+    assert.equal(getCueGuideStyle(cue.id).cueId, cue.id);
+    assert.ok(style.patternId >= 0 && style.patternId <= 17);
+    patterns.add(style.patternId);
+    names.add(style.styleName);
+  }
+  assert.equal(patterns.size, 18, 'every cue needs a distinct shader pattern');
+  assert.equal(names.size, 18, 'every cue needs a distinct style name');
+});
+
+test('GameHUD separates TOP/3D loop from the lower-left FREE button and exposes in-game settings', () => {
+  const hud = fs.readFileSync(path.join(process.cwd(), 'src/ui/GameHUD.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/theme.css'), 'utf8');
+  assert.match(hud, /onClick=\{toggleTop3DCamera\}/);
+  assert.match(hud, /onClick=\{toggleFreeCamera\}/);
+  assert.match(hud, /arena-free-btn/);
+  assert.match(hud, /onOpenSettings\(\)/);
+  assert.match(hud, /aimWheelPosition === 'right'/);
+  assert.match(hud, /aimWheelPosition === 'bottom'/);
+  assert.match(css, /\.arena-free-btn\s*\{[^}]*left:/);
+  assert.match(css, /\.arena-aim-wheel-shell\.vertical/);
+});

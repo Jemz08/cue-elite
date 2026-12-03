@@ -7,6 +7,7 @@ import type {
   ActiveScreen,
   BallId,
   MatchState,
+  PoolRuleSet,
   SaveData,
   SpinInput,
   TableCustomization,
@@ -93,6 +94,9 @@ export const App: React.FC = () => {
   const [screen, setScreen] = useState<ActiveScreen>('MENU');
   const screenRef = useRef<ActiveScreen>('MENU');
   screenRef.current = screen;
+
+  const [selectedRuleSet, setSelectedRuleSet] = useState<PoolRuleSet>('8ball');
+  const [inGameSettingsOpen, setInGameSettingsOpen] = useState(false);
 
   const [matchState, setMatchState] = useState<MatchState | null>(null);
   const [pocketedOrder, setPocketedOrder] = useState<BallId[]>([]);
@@ -356,8 +360,16 @@ export const App: React.FC = () => {
     engineRef.current?.audio.unlock();
     engineRef.current?.events.emit('ui:click', { intensity: 'light' });
     engineRef.current?.events.emit('audio:screenChanged', { screen: next });
+    setInGameSettingsOpen(false);
     setScreen(next);
     engineRef.current?.setScreenMode(next);
+  }, []);
+
+  const handleSelectRuleSet = useCallback((nextRuleSet: PoolRuleSet) => {
+    setSelectedRuleSet(nextRuleSet);
+    engineRef.current?.audio.unlock();
+    engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+    engineRef.current?.setMenuPreviewRuleSet(nextRuleSet);
   }, []);
 
   const launchMatch = useCallback(
@@ -366,12 +378,15 @@ export const App: React.FC = () => {
       difficulty: AIDifficulty,
       opponentName?: string,
       tournamentRound?: number,
-      practiceCueId?: string
+      practiceCueId?: string,
+      ruleSetOverride?: PoolRuleSet
     ) => {
       // Request landscape fullscreen automatically on Android mobile when launching a match
       if (window.innerHeight > window.innerWidth) {
         void enterLandscapeFullscreen();
       }
+      const ruleSet = ruleSetOverride ?? selectedRuleSet;
+      setInGameSettingsOpen(false);
       setLastReward(null);
       setPocketedOrder([]);
       setSpin({ side: 0, top: 0 });
@@ -379,9 +394,16 @@ export const App: React.FC = () => {
       setCameraSelection('TOP_VIEW');
       setScreen('PLAYING');
       engineRef.current?.events.emit('audio:screenChanged', { screen: 'PLAYING' });
-      engineRef.current?.startMatch({ mode, difficulty, opponentName, tournamentRound, practiceCueId });
+      engineRef.current?.startMatch({
+        mode,
+        ruleSet,
+        difficulty,
+        opponentName,
+        tournamentRound,
+        practiceCueId,
+      });
     },
-    []
+    [selectedRuleSet]
   );
 
   const handleEnterTournament = useCallback(() => {
@@ -506,6 +528,8 @@ export const App: React.FC = () => {
         {screen === 'MENU' && (
           <MainMenu
             save={save}
+            selectedRuleSet={selectedRuleSet}
+            onSelectRuleSet={handleSelectRuleSet}
             isFullscreen={isFullscreen}
             onToggleLandscapeFullscreen={handleToggleLandscapeFullscreen}
             onQuickPlay={() => launchMatch('quick', 'intermediate')}
@@ -525,6 +549,7 @@ export const App: React.FC = () => {
             spin={spin}
             fineAim={fineAim}
             cameraSelection={cameraSelection}
+            aimWheelPosition={save.controls.aimWheelPosition}
             isFullscreen={isFullscreen}
             canReplay={Boolean(engineRef.current?.match.getLastReplay())}
             callout={callout}
@@ -560,6 +585,11 @@ export const App: React.FC = () => {
                 rarity: def.rarity,
               });
             }}
+            onOpenSettings={() => {
+              engineRef.current?.audio.unlock();
+              engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+              setInGameSettingsOpen(true);
+            }}
             onResetCamera={() => {
               engineRef.current?.resetCamera();
             }}
@@ -569,6 +599,7 @@ export const App: React.FC = () => {
             onPracticePlaceBall={() => engineRef.current?.beginPracticeBallPlace()}
             onPracticeRepeat={() => engineRef.current?.repeatLastShotPractice()}
             onRematch={() => {
+              setInGameSettingsOpen(false);
               setLastReward(null);
               setPocketedOrder([]);
               setSpin({ side: 0, top: 0 });
@@ -576,12 +607,14 @@ export const App: React.FC = () => {
               engineRef.current?.rematch();
             }}
             onReturnMenu={() => {
-              engineRef.current?.returnToMenu();
+              setInGameSettingsOpen(false);
+              engineRef.current?.returnToMenu(selectedRuleSet);
               engineRef.current?.events.emit('audio:screenChanged', { screen: 'MENU' });
               setScreen('MENU');
             }}
             onContinueTournament={() => {
-              engineRef.current?.returnToMenu();
+              setInGameSettingsOpen(false);
+              engineRef.current?.returnToMenu(selectedRuleSet);
               navigateScreen('TOURNAMENT');
             }}
           />
@@ -627,8 +660,10 @@ export const App: React.FC = () => {
 
         {screen === 'MATCH_SETUP' && (
           <MatchSetupModal
+            ruleSet={selectedRuleSet}
+            onChangeRuleSet={handleSelectRuleSet}
             onClose={() => navigateScreen('MENU')}
-            onStartAI={(diff) => launchMatch('ai', diff)}
+            onStartAI={(diff, rs) => launchMatch('ai', diff, undefined, undefined, undefined, rs)}
           />
         )}
 
@@ -664,10 +699,17 @@ export const App: React.FC = () => {
           />
         )}
 
-        {screen === 'SETTINGS' && (
+        {(screen === 'SETTINGS' || (screen === 'PLAYING' && inGameSettingsOpen)) && (
           <SettingsModal
             save={save}
-            onClose={() => navigateScreen('MENU')}
+            onClose={() => {
+              if (screen === 'SETTINGS') {
+                navigateScreen('MENU');
+              } else {
+                engineRef.current?.events.emit('ui:click', { intensity: 'light' });
+                setInGameSettingsOpen(false);
+              }
+            }}
             onUpdateSave={commitSave}
             onResetProgress={() => {
               const fresh = saveManager.reset();

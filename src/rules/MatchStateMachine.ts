@@ -8,13 +8,15 @@ import type {
   MatchPhase,
   MatchState,
   PlayerSeat,
+  PoolRuleSet,
   ShotInput,
   ShotOutcome,
   Vec2,
 } from '../core/types';
 import type { BilliardsPhysics } from '../physics/BilliardsPhysics';
-import { evaluateEightBallShot, getLegalTargetBalls } from './EightBallRules';
-import { buildEightBallRack } from './RackBuilder';
+import { evaluateEightBallShot } from './EightBallRules';
+import { buildRackForRuleSet } from './RackBuilder';
+import { evaluateRotationShot, getLegalTargetsForRuleSet } from './RotationRules';
 
 export interface ReplaySnapshot {
   ballsBefore: BallState[];
@@ -25,8 +27,8 @@ export interface ReplaySnapshot {
 }
 
 /**
- * Authoritative Match State Machine governing 8-ball match flow, turn transitions,
- * shot clock, ball-in-hand, practice mode repeat/placement, and strict shot gating.
+ * Authoritative Match State Machine governing 8-Ball, 9-Ball, and 10-Ball match flow,
+ * turn transitions, shot clock, ball-in-hand, practice mode repeat/placement, and strict shot gating.
  */
 export class MatchStateMachine {
   private physics: BilliardsPhysics;
@@ -40,11 +42,12 @@ export class MatchStateMachine {
   constructor(physics: BilliardsPhysics, events?: EventBus) {
     this.physics = physics;
     this.events = events;
-    this.state = this.createInitialState('quick', 'intermediate', ['Player', 'Opponent'], 30);
+    this.state = this.createInitialState('quick', '8ball', 'intermediate', ['Player', 'Opponent'], 30);
   }
 
   private createInitialState(
     mode: GameMode,
+    ruleSet: PoolRuleSet,
     difficulty: AIDifficulty,
     playerNames: [string, string],
     maxShotTimer: number,
@@ -52,6 +55,7 @@ export class MatchStateMachine {
   ): MatchState {
     return {
       mode,
+      ruleSet,
       difficulty,
       phase: 'MENU',
       activeTurn: 0,
@@ -94,16 +98,18 @@ export class MatchStateMachine {
       }
       return all;
     }
-    return getLegalTargetBalls(
+    return getLegalTargetsForRuleSet(
+      this.state.ruleSet,
       this.physics.getBalls(),
       this.state.groups[this.state.activeTurn],
       this.state.isBreakShot
     );
   }
 
-  /** Start a fresh match with an official WPA rack */
+  /** Start a fresh match with an official WPA 8-Ball, 9-Ball, or 10-Ball rack */
   startMatch(options: {
     mode: GameMode;
+    ruleSet?: PoolRuleSet;
     difficulty: AIDifficulty;
     playerName: string;
     opponentName?: string;
@@ -111,6 +117,7 @@ export class MatchStateMachine {
     seed?: number;
     tournamentRound?: number;
   }): void {
+    const ruleSet: PoolRuleSet = options.ruleSet ?? '8ball';
     const oppName =
       options.opponentName ??
       (options.mode === 'practice'
@@ -120,6 +127,7 @@ export class MatchStateMachine {
 
     this.state = this.createInitialState(
       options.mode,
+      ruleSet,
       options.difficulty,
       [options.playerName, oppName],
       timer,
@@ -127,7 +135,7 @@ export class MatchStateMachine {
     );
 
     this.transitionTo('MATCH_INIT');
-    const rack = buildEightBallRack(options.seed ?? Date.now());
+    const rack = buildRackForRuleSet(ruleSet, options.seed ?? Date.now());
     this.physics.setBalls(rack);
     this.lastReplay = null;
     this.ballsBeforeShot = this.physics.cloneBalls();
@@ -137,28 +145,33 @@ export class MatchStateMachine {
     this.state.kitchenOnly = options.mode !== 'practice';
     this.transitionTo('AIMING');
 
+    const ruleLabel = ruleSet === '9ball' ? '9-Ball' : ruleSet === '10ball' ? '10-Ball' : '8-Ball';
     this.events?.emit('match:callout', {
-      title: options.mode === 'practice' ? 'Practice Session' : 'Break Shot',
+      title: options.mode === 'practice' ? `${ruleLabel} Practice` : `${ruleLabel} Break`,
       subtitle:
         options.mode === 'practice'
           ? 'Drag white ball anywhere or pull to shoot'
-          : `Drag white ball behind line · ${options.playerName} to break`,
+          : ruleSet === '8ball'
+            ? `Drag white ball behind line · ${options.playerName} to break`
+            : `Hit 1-ball first · ${options.playerName} to break`,
       tone: 'neutral',
     });
   }
 
-  /** Return to Menu cleanly */
-  enterMenu(seed = 2026): void {
+  /** Return to Menu cleanly (previewing the selected rule set's official rack) */
+  enterMenu(seed = 2026, ruleSet: PoolRuleSet = this.state.ruleSet): void {
+    this.state.ruleSet = ruleSet;
     this.state.phase = 'MENU';
     this.queuedPhase = null;
-    this.physics.setBalls(buildEightBallRack(seed));
+    this.physics.setBalls(buildRackForRuleSet(ruleSet, seed));
     this.emitState();
   }
 
-  /** Re-rack current match preserving mode and players */
+  /** Re-rack current match preserving mode, ruleSet, and players */
   rematch(seed?: number): void {
     this.startMatch({
       mode: this.state.mode,
+      ruleSet: this.state.ruleSet,
       difficulty: this.state.difficulty,
       playerName: this.state.playerNames[0],
       opponentName: this.state.playerNames[1],
@@ -411,7 +424,7 @@ export class MatchStateMachine {
         .filter((b) => b.id !== 0 && !b.pocketed && !b.dropping);
 
       if (remainingObjects.length === 0) {
-        this.physics.setBalls(buildEightBallRack(Date.now()));
+        this.physics.setBalls(buildRackForRuleSet(this.state.ruleSet, Date.now()));
         this.events?.emit('match:callout', {
           title: 'Table Cleared',
           subtitle: 'Fresh rack ready',
@@ -432,6 +445,7 @@ export class MatchStateMachine {
         newlyAssignedGroup: null,
         winner: null,
         respotEightBall: false,
+        respotBallId: null,
         summary:
           telemetry.pocketedBalls.length > 0
             ? `Potted ${telemetry.pocketedBalls.length} ball${telemetry.pocketedBalls.length > 1 ? 's' : ''}`
@@ -443,15 +457,25 @@ export class MatchStateMachine {
       return practiceOutcome;
     }
 
-    // Competitive 8-ball evaluation
-    const outcome = evaluateEightBallShot({
-      activePlayer: this.state.activeTurn,
-      isBreakShot: this.state.isBreakShot,
-      groups: this.state.groups,
-      ballsBeforeShot: this.ballsBeforeShot,
-      ballsAfterShot: this.physics.getBalls(),
-      telemetry,
-    });
+    // Competitive 8-Ball / 9-Ball / 10-Ball evaluation
+    const outcome =
+      this.state.ruleSet === '8ball'
+        ? evaluateEightBallShot({
+            activePlayer: this.state.activeTurn,
+            isBreakShot: this.state.isBreakShot,
+            groups: this.state.groups,
+            ballsBeforeShot: this.ballsBeforeShot,
+            ballsAfterShot: this.physics.getBalls(),
+            telemetry,
+          })
+        : evaluateRotationShot({
+            ruleSet: this.state.ruleSet,
+            activePlayer: this.state.activeTurn,
+            isBreakShot: this.state.isBreakShot,
+            ballsBeforeShot: this.ballsBeforeShot,
+            ballsAfterShot: this.physics.getBalls(),
+            telemetry,
+          });
 
     const shooter = this.state.activeTurn;
     this.state.isBreakShot = false;
@@ -474,15 +498,16 @@ export class MatchStateMachine {
       this.state.stats.currentRun[shooter] = 0;
     }
 
-    // Respot 8-ball on foot spot if pocketed on break
-    if (outcome.respotEightBall) {
+    // Respot money ball (8-ball on break, 9-ball on foul, or 10-ball on break/foul) on foot spot
+    const respotId = outcome.respotBallId ?? (outcome.respotEightBall ? 8 : null);
+    if (respotId !== null) {
       const spot = this.physics.table.findNearestValidSpot(
         { x: FOOT_SPOT_X, z: 0 },
         this.physics.cloneBalls(),
-        8,
+        respotId,
         false
       );
-      this.physics.placeBall(8, spot.x, spot.z);
+      this.physics.placeBall(respotId, spot.x, spot.z);
     }
 
     // Respot cue ball if scratched (and match hasn't ended)

@@ -353,6 +353,64 @@ body,
   box-shadow: 0 0 0 2px rgba(16, 18, 22, 0.9);
 }
 
+/* Main Menu Bottom Dock (RuleSet Switcher + Translucent Command Island) */
+.menu-bottom-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.ruleset-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--mat-heavy);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--specular-top), 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+.ruleset-pill {
+  min-height: 30px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: 'Barlow Condensed', -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 110ms var(--ease-out);
+}
+
+.ruleset-pill:hover {
+  color: var(--text-primary);
+}
+
+.ruleset-pill:active {
+  transform: scale(0.96);
+}
+
+.ruleset-pill.active {
+  background: linear-gradient(180deg, rgba(229, 198, 133, 0.28) 0%, rgba(200, 161, 88, 0.16) 100%);
+  border-color: rgba(229, 198, 133, 0.62);
+  color: #fef3c7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 10px rgba(200, 161, 88, 0.24);
+}
+
 /* Floating Centered Translucent Command Island */
 .command-island {
   display: flex;
@@ -1356,6 +1414,38 @@ body,
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
 }
 
+/* Top-Left group: Match Menu + quick in-game Settings gear */
+.arena-top-left-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.arena-settings-btn {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1.5px solid #3c4f73;
+  background: linear-gradient(180deg, #2b3a58 0%, #131c30 100%);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: transform 110ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.arena-settings-btn:active {
+  transform: scale(0.93);
+  color: #facc15;
+}
+
 /* Center Arena Broadcast Scoreboard */
 .arena-scoreboard {
   display: flex;
@@ -1509,6 +1599,29 @@ body,
   filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.72));
 }
 
+.arena-ball-slots.rotation-slots {
+  gap: 2.5px;
+}
+
+.arena-ball-well.next-target-well {
+  border-color: rgba(250, 204, 21, 0.85);
+  animation: nextTargetPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes nextTargetPulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.92),
+      0 0 0 0 rgba(250, 204, 21, 0.0);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.92),
+      0 0 9px 1px rgba(250, 204, 21, 0.55);
+  }
+}
+
 .real-ball-svg {
   display: block;
   flex-shrink: 0;
@@ -1648,7 +1761,7 @@ body,
 .hud-left-rail {
   position: absolute;
   left: calc(8px + var(--safe-left));
-  top: 53%;
+  top: 47%;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
@@ -1664,7 +1777,7 @@ body,
 
 .arena-power-shell {
   width: 40px;
-  height: min(244px, 55vh);
+  height: min(228px, 50vh);
   padding: 4px;
   border-radius: 10px;
   background: linear-gradient(180deg, #6b7285 0%, #484e5e 42%, #2c313f 100%);
@@ -1795,6 +1908,42 @@ body,
   background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
   color: #0b1120;
   border-color: #fef08a;
+}
+
+/* Dedicated lower-left FREE orbit view button (separate from TOP <-> 3D loop) */
+.arena-free-btn {
+  position: absolute;
+  left: calc(8px + var(--safe-left));
+  bottom: calc(10px + var(--safe-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 56px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1.5px solid #3c4f73;
+  background: linear-gradient(180deg, #21304d 0%, #0f172a 100%);
+  color: #e2e8f0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: transform 110ms var(--ease-out), background-color 140ms var(--ease-out);
+  z-index: 6;
+}
+
+.arena-free-btn:active {
+  transform: scale(0.94);
+}
+
+.arena-free-btn.active {
+  background: linear-gradient(180deg, #38bdf8 0%, #0369a1 100%);
+  border-color: #bae6fd;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45), 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 /* ==========================================================================
@@ -2150,6 +2299,58 @@ body,
     );
 }
 
+/* Right-side vertical Aim Wheel (Settings > Aim Wheel Position = Right) */
+.arena-aim-wheel-shell.vertical {
+  position: absolute;
+  right: calc(58px + var(--safe-right));
+  top: 53%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: min(226px, 52vh);
+  padding: 3.5px;
+  cursor: ns-resize;
+  z-index: 5;
+}
+
+.arena-aim-wheel-drum.vertical {
+  background: linear-gradient(
+    180deg,
+    #0e1118 0%,
+    #363c4c 14%,
+    #7f869a 30%,
+    #cbd1e2 50%,
+    #7f869a 70%,
+    #363c4c 86%,
+    #0e1118 100%
+  );
+}
+
+.arena-aim-wheel-svg.vertical {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 56px);
+}
+
+.arena-aim-wheel-lighting.vertical {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 7, 12, 0.94) 0%,
+      rgba(12, 15, 24, 0.58) 14%,
+      rgba(220, 226, 242, 0.16) 50%,
+      rgba(12, 15, 24, 0.58) 86%,
+      rgba(5, 7, 12, 0.94) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.52) 0%,
+      rgba(255, 255, 255, 0.12) 24%,
+      rgba(255, 255, 255, 0.04) 76%,
+      rgba(0, 0, 0, 0.58) 100%
+    );
+}
+
 .arena-context-pill {
   display: inline-flex;
   align-items: center;
@@ -2237,6 +2438,35 @@ body,
     width: min(228px, 42vw);
     height: 30px;
     padding: 3px;
+  }
+  .arena-aim-wheel-shell.vertical {
+    width: 30px;
+    height: min(190px, 50vh);
+    right: calc(52px + var(--safe-right));
+    padding: 3px;
+  }
+  .arena-settings-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .arena-free-btn {
+    height: 28px;
+    min-width: 50px;
+    bottom: calc(6px + var(--safe-bottom));
+  }
+  .hud-left-rail {
+    top: 45%;
+  }
+  .arena-power-shell {
+    height: min(180px, 46vh);
+  }
+  .ruleset-pill {
+    min-height: 26px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .menu-bottom-dock {
+    gap: 6px;
   }
   .hud-arena-bottom {
     min-height: 30px;

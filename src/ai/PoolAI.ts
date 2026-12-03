@@ -5,11 +5,12 @@ import type {
   BallGroup,
   BallId,
   BallState,
+  PoolRuleSet,
   ShotInput,
   Vec2,
 } from '../core/types';
 import type { TableGeometry } from '../physics/TableGeometry';
-import { getLegalTargetBalls } from '../rules/EightBallRules';
+import { getLegalTargetsForRuleSet } from '../rules/RotationRules';
 
 interface DifficultyProfile {
   /** Angular aim dispersion (radians std-dev) */
@@ -96,7 +97,8 @@ interface CandidateShot {
 /**
  * Geometric billiards AI engine.
  * Computes ghost-ball aim vectors, checks ray/cylinder obstructions, evaluates cut angles,
- * scratch risk, bank reflections, cue-ball placement, and difficulty-calibrated accuracy.
+ * scratch risk, bank reflections, cue-ball placement, and difficulty-calibrated accuracy
+ * across 8-Ball, 9-Ball, and 10-Ball rule sets.
  */
 export class PoolAI {
   private rng: SeededRNG;
@@ -110,11 +112,13 @@ export class PoolAI {
     table: TableGeometry;
     difficulty: AIDifficulty;
     aiGroup: BallGroup | null;
+    ruleSet?: PoolRuleSet;
     isBreakShot: boolean;
     ballInHand: boolean;
     kitchenOnly: boolean;
   }): AIShotDecision {
     const { balls, table, difficulty, aiGroup, isBreakShot, ballInHand, kitchenOnly } = params;
+    const ruleSet: PoolRuleSet = params.ruleSet ?? '8ball';
     const profile = DIFFICULTY_PROFILES[difficulty];
     const thinkDuration = this.rng.range(profile.thinkTimeMin, profile.thinkTimeMax);
 
@@ -132,8 +136,9 @@ export class PoolAI {
       const startX = placement ? placement.x : cue?.x ?? HEAD_STRING_X;
       const startZ = placement ? placement.z : cue?.z ?? 0;
 
-      // Aim at apex ball (closest active object ball to head string)
-      const apex = this.findApexBall(balls);
+      // In 9-Ball & 10-Ball must hit the 1-ball first; in 8-Ball aim at apex ball
+      const oneBall = ruleSet !== '8ball' ? balls.find((b) => b.id === 1 && !b.pocketed && !b.dropping) : null;
+      const apex = oneBall ?? this.findApexBall(balls);
       const baseAngle = apex ? Math.atan2(apex.z - startZ, apex.x - startX) : 0;
       const angle = baseAngle + this.rng.gaussian(0, profile.aimErrorStd * 0.45);
       const power = Math.max(0.75, Math.min(1.0, 0.94 + this.rng.gaussian(0, profile.powerErrorStd * 0.5)));
@@ -153,7 +158,7 @@ export class PoolAI {
       };
     }
 
-    const legalIds = getLegalTargetBalls(balls, aiGroup, false);
+    const legalIds = getLegalTargetsForRuleSet(ruleSet, balls, aiGroup, false);
     const legalBalls = balls.filter((b) => legalIds.has(b.id) && !b.pocketed && !b.dropping);
 
     // 2. Ball-in-Hand optimal placement search

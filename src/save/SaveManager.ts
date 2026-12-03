@@ -61,6 +61,7 @@ export function createDefaultSaveData(): SaveData {
       cameraShake: true,
       guideOpacity: 0.85,
       autoSwitchAimCamera: true,
+      aimWheelPosition: 'bottom',
     },
     graphics: {
       quality: 'high',
@@ -267,6 +268,10 @@ export class SaveManager {
           typeof raw.controls?.autoSwitchAimCamera === 'boolean'
             ? raw.controls.autoSwitchAimCamera
             : defaults.controls.autoSwitchAimCamera,
+        aimWheelPosition:
+          raw.controls?.aimWheelPosition === 'right' || raw.controls?.aimWheelPosition === 'bottom'
+            ? raw.controls.aimWheelPosition
+            : defaults.controls.aimWheelPosition,
       },
       graphics: {
         quality:

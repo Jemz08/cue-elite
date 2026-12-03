@@ -75,6 +75,10 @@ export interface ShotInput {
 
 export type GameMode = 'quick' | 'ai' | 'practice' | 'tournament';
 
+export type PoolRuleSet = '8ball' | '9ball' | '10ball';
+
+export type AimWheelPosition = 'bottom' | 'right';
+
 export type AIDifficulty = 'beginner' | 'intermediate' | 'advanced' | 'expert';
 
 export type PlayerSeat = 0 | 1; // 0 = human player, 1 = AI (or P2 in future multiplayer)
@@ -124,6 +128,8 @@ export interface ShotOutcome {
   newlyAssignedGroup: BallGroup | null;
   winner: PlayerSeat | null;
   respotEightBall: boolean;
+  /** General money-ball respot target (8-ball on break, 9-ball on foul, 10-ball on break/foul) */
+  respotBallId?: BallId | null;
   summary: string;
 }
 
@@ -138,6 +144,7 @@ export interface MatchStats {
 
 export interface MatchState {
   mode: GameMode;
+  ruleSet: PoolRuleSet;
   difficulty: AIDifficulty;
   phase: MatchPhase;
   activeTurn: PlayerSeat;
@@ -289,6 +296,7 @@ export interface ControlSettings {
   cameraShake: boolean;
   guideOpacity: number;   // 0.4..1.0
   autoSwitchAimCamera: boolean;
+  aimWheelPosition: AimWheelPosition;
 }
 
 export interface GraphicsSettings {

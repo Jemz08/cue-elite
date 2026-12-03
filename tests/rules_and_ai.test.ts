@@ -202,3 +202,150 @@ test('Expert AI calculates and pots a clean direct ball into a corner pocket', (
   physics.simulateUntilSettled(10);
   assert.equal(physics.getBall(10)!.pocketed, true, 'Expert AI should pot clean direct target');
 });
+
+// ============================================================================
+// 9-BALL & 10-BALL (WPA ROTATION GAMES)
+// ============================================================================
+import { evaluateRotationShot, getLowestRemainingBallId } from '../src/rules/RotationRules';
+import { buildNineBallRack, buildRackForRuleSet, buildTenBallRack } from '../src/rules/RackBuilder';
+
+test('official 9-ball diamond rack: 10 balls, 1-ball apex on foot spot, 9-ball dead center', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const rack = buildNineBallRack(seed);
+    assert.equal(rack.length, 10);
+    assert.deepEqual(
+      rack.map((b) => b.id).sort((a, b) => a - b),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    );
+    assert.equal(rack[1].id, 1, '1-ball must be the apex');
+    assert.equal(rack[5].id, 9, '9-ball must be the exact diamond center');
+    assert.ok(rack[1].x < rack[5].x, 'apex is nearest the head string');
+  }
+  assert.equal(buildRackForRuleSet('9ball', 3).length, 10);
+});
+
+test('official 10-ball triangle rack: 11 balls, 1-ball apex, 10-ball center, 2 & 3 on back corners', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const rack = buildTenBallRack(seed);
+    assert.equal(rack.length, 11);
+    assert.equal(rack[1].id, 1, '1-ball must be the apex');
+    assert.equal(rack[5].id, 10, '10-ball must be the center of row 3');
+    const corners = [rack[7].id, rack[10].id].sort((a, b) => a - b);
+    assert.deepEqual(corners, [2, 3], '2 and 3 must sit on the back two corners');
+  }
+  assert.equal(buildRackForRuleSet('10ball', 3).length, 11);
+});
+
+test('rotation rules: lowest ball first, wrong-first is a foul with ball-in-hand', () => {
+  const balls = [makeBall(0, -0.5, 0), makeBall(2, 0.4, 0), makeBall(3, 0.6, 0.1), makeBall(9, 0.8, 0)];
+  assert.equal(getLowestRemainingBallId(balls), 2);
+  const outcome = evaluateRotationShot({
+    ruleSet: '9ball',
+    activePlayer: 0,
+    isBreakShot: false,
+    ballsBeforeShot: balls,
+    ballsAfterShot: balls,
+    telemetry: emptyTelemetry({ firstContactBallId: 3, railContactsAfterFirstHit: 1 }),
+  });
+  assert.equal(outcome.foul, true);
+  assert.equal(outcome.foulReason, 'WRONG_BALL_FIRST');
+  assert.equal(outcome.ballInHand, true);
+  assert.equal(outcome.nextTurn, 1);
+});
+
+test('9-ball: Golden Break wins instantly, 9-ball on a foul respots, legal combo wins', () => {
+  const before = buildNineBallRack(5);
+  const spread = new Set<BallId>([1, 2, 3, 4]);
+  const golden = evaluateRotationShot({
+    ruleSet: '9ball',
+    activePlayer: 0,
+    isBreakShot: true,
+    ballsBeforeShot: before,
+    ballsAfterShot: before,
+    telemetry: emptyTelemetry({ firstContactBallId: 1, pocketedBalls: [9], breakRailObjectBalls: spread }),
+  });
+  assert.equal(golden.winner, 0);
+
+  const mid = [makeBall(0, -0.5, 0), makeBall(1, 0.4, 0), makeBall(9, 0.8, 0.1)];
+  const foul = evaluateRotationShot({
+    ruleSet: '9ball',
+    activePlayer: 0,
+    isBreakShot: false,
+    ballsBeforeShot: mid,
+    ballsAfterShot: mid,
+    telemetry: emptyTelemetry({ firstContactBallId: 9, pocketedBalls: [9] }),
+  });
+  assert.equal(foul.foul, true);
+  assert.equal(foul.winner, null);
+  assert.equal(foul.respotBallId, 9);
+
+  const combo = evaluateRotationShot({
+    ruleSet: '9ball',
+    activePlayer: 1,
+    isBreakShot: false,
+    ballsBeforeShot: mid,
+    ballsAfterShot: mid,
+    telemetry: emptyTelemetry({ firstContactBallId: 1, pocketedBalls: [9], railContactsAfterFirstHit: 1 }),
+  });
+  assert.equal(combo.winner, 1);
+});
+
+test('10-ball: 10 on the break respots and keeps turn; legal post-break 10 wins', () => {
+  const before = buildTenBallRack(5);
+  const spread = new Set<BallId>([1, 2, 3, 4]);
+  const brk = evaluateRotationShot({
+    ruleSet: '10ball',
+    activePlayer: 0,
+    isBreakShot: true,
+    ballsBeforeShot: before,
+    ballsAfterShot: before,
+    telemetry: emptyTelemetry({ firstContactBallId: 1, pocketedBalls: [10], breakRailObjectBalls: spread }),
+  });
+  assert.equal(brk.winner, null);
+  assert.equal(brk.keepTurn, true);
+  assert.equal(brk.respotBallId, 10);
+
+  const mid = [makeBall(0, -0.5, 0), makeBall(1, 0.4, 0), makeBall(10, 0.8, 0.1)];
+  const win = evaluateRotationShot({
+    ruleSet: '10ball',
+    activePlayer: 0,
+    isBreakShot: false,
+    ballsBeforeShot: mid,
+    ballsAfterShot: mid,
+    telemetry: emptyTelemetry({ firstContactBallId: 1, pocketedBalls: [10], railContactsAfterFirstHit: 1 }),
+  });
+  assert.equal(win.winner, 0);
+});
+
+test('MatchStateMachine builds 9-ball and 10-ball racks and AI targets the lowest ball', () => {
+  const menuPhysics = new BilliardsPhysics();
+  const match = new MatchStateMachine(menuPhysics);
+  match.enterMenu(7, '9ball');
+  assert.equal(match.getState().ruleSet, '9ball');
+  assert.equal(menuPhysics.getBalls().length, 10);
+  match.enterMenu(7, '10ball');
+  assert.equal(match.getState().ruleSet, '10ball');
+  assert.equal(menuPhysics.getBalls().length, 11);
+
+  for (const ruleSet of ['9ball', '10ball'] as const) {
+    const physics = new BilliardsPhysics();
+    const ai = new PoolAI(99);
+    physics.setBalls([
+      makeBall(0, -0.6, 0),
+      makeBall(3, 0.2, 0.1),
+      makeBall(5, 0.5, -0.2),
+      makeBall(ruleSet === '9ball' ? 9 : 10, 0.7, 0.3),
+    ]);
+    const decision = ai.planShot({
+      balls: physics.getBalls(),
+      table: physics.table,
+      difficulty: 'expert',
+      aiGroup: null,
+      ruleSet,
+      isBreakShot: false,
+      ballInHand: false,
+      kitchenOnly: false,
+    });
+    assert.equal(decision.targetBallId, 3, `${ruleSet} AI must aim at lowest ball`);
+  }
+});

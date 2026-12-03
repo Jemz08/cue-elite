@@ -8,18 +8,25 @@ import {
 } from '../core/constants';
 import type { Vec2 } from '../core/types';
 import type { AimPrediction } from '../physics/AimPredictor';
+import {
+  createCueGuideRibbonMaterial,
+  createCueGuideRingMaterial,
+  getCueGuideStyle,
+  type CueGuideStyle,
+} from './CueGuideStyles';
 
 interface RibbonPair {
   outline: THREE.Mesh;
   core: THREE.Mesh;
+  coreMat: THREE.ShaderMaterial;
 }
 
 /**
- * Ultra-crisp, high-brightness tournament aim guidelines modeled after championship broadcast pool:
- * - Solid 3D dual-layer ribbon quads (dark ink outer stroke + brilliant toneMapped:false white core)
- *   so guidelines stay razor-sharp & super readable on high-DPI Android screens and every felt color!
+ * Ultra-crisp, high-brightness tournament aim guidelines with 18 unique per-cue GLSL styles:
+ * - Solid 3D dual-layer ribbon quads (dark ink outer stroke + bespoke per-cue animated GLSL core)
+ *   so every cue has its own unmistakable guideline aesthetic while staying razor-sharp on all felts!
  * - Zero-parallax alignment: cue line, ghost ball ring, target line, and deflection line all share
- *   the exact ball-equator plane (y = BALL_RADIUS + 0.002).
+ *   the exact ball-equator plane (y = BALL_RADIUS + 0.0022).
  * - Interactive Break-Kitchen zone highlight + animated 4-arrow cue-ball drag ring!
  */
 export class AimVisuals {
@@ -44,14 +51,16 @@ export class AimVisuals {
   private kitchenLineMesh: THREE.Mesh;
 
   private outlineMat: THREE.MeshBasicMaterial;
-  private mainCoreMat: THREE.MeshBasicMaterial;
-  private targetCoreMat: THREE.MeshBasicMaterial;
-  private deflectCoreMat: THREE.MeshBasicMaterial;
-  private ghostCoreMat: THREE.MeshBasicMaterial;
+  private mainCoreMat: THREE.ShaderMaterial;
+  private targetCoreMat: THREE.ShaderMaterial;
+  private deflectCoreMat: THREE.ShaderMaterial;
+  private ghostRingMat: THREE.ShaderMaterial;
+  private ghostDotMat: THREE.MeshBasicMaterial;
   private illegalMat: THREE.MeshBasicMaterial;
   private placementMat: THREE.MeshBasicMaterial;
   private kitchenMat: THREE.MeshBasicMaterial;
 
+  private currentStyle: CueGuideStyle = getCueGuideStyle('golden_monarch');
   private baseOpacity = 1.0;
   private pulseTime = 0;
 
@@ -61,9 +70,9 @@ export class AimVisuals {
   constructor() {
     this.group.name = 'AimVisuals';
 
-    // Dark ink border + brilliant un-tonemapped pure white core = 10:1 readability on any felt
+    // Dark ink border + bespoke un-tonemapped GLSL core = 10:1 readability on any felt
     this.outlineMat = new THREE.MeshBasicMaterial({
-      color: 0x071019,
+      color: this.currentStyle.outlineColor,
       transparent: true,
       opacity: 0.9,
       depthWrite: false,
@@ -72,38 +81,13 @@ export class AimVisuals {
       side: THREE.DoubleSide,
     });
 
-    this.mainCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.98,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    });
+    this.mainCoreMat = createCueGuideRibbonMaterial(false);
+    this.targetCoreMat = createCueGuideRibbonMaterial(false);
+    this.deflectCoreMat = createCueGuideRibbonMaterial(true);
+    this.ghostRingMat = createCueGuideRingMaterial();
 
-    this.targetCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.98,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    });
-
-    this.deflectCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xf4f9ff,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    });
-
-    this.ghostCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+    this.ghostDotMat = new THREE.MeshBasicMaterial({
+      color: this.currentStyle.coreColor,
       transparent: true,
       opacity: 0.98,
       depthWrite: false,
@@ -117,19 +101,19 @@ export class AimVisuals {
     this.deflectRibbon = this.createRibbonPair(this.deflectCoreMat, 12, 13);
 
     // Crisp double-rimmed ghost ball impact circle matching exact BALL_RADIUS
-    const ghostOutGeo = new THREE.RingGeometry(BALL_RADIUS * 0.84, BALL_RADIUS * 1.12, 40);
+    const ghostOutGeo = new THREE.RingGeometry(BALL_RADIUS * 0.84, BALL_RADIUS * 1.13, 40);
     ghostOutGeo.rotateX(-Math.PI / 2);
     this.ghostOutlineMesh = new THREE.Mesh(ghostOutGeo, this.outlineMat);
     this.ghostOutlineMesh.renderOrder = 14;
 
-    const ghostCoreGeo = new THREE.RingGeometry(BALL_RADIUS * 0.9, BALL_RADIUS * 1.04, 40);
+    const ghostCoreGeo = new THREE.RingGeometry(BALL_RADIUS * 0.9, BALL_RADIUS * 1.05, 40);
     ghostCoreGeo.rotateX(-Math.PI / 2);
-    this.ghostCoreMesh = new THREE.Mesh(ghostCoreGeo, this.ghostCoreMat);
+    this.ghostCoreMesh = new THREE.Mesh(ghostCoreGeo, this.ghostRingMat);
     this.ghostCoreMesh.renderOrder = 15;
 
     const dotGeo = new THREE.CircleGeometry(0.0052, 16);
     dotGeo.rotateX(-Math.PI / 2);
-    this.ghostCenterDot = new THREE.Mesh(dotGeo, this.ghostCoreMat);
+    this.ghostCenterDot = new THREE.Mesh(dotGeo, this.ghostDotMat);
     this.ghostCenterDot.renderOrder = 15;
 
     // Illegal target crisp red X inside ghost ring
@@ -241,11 +225,34 @@ export class AimVisuals {
       this.ghostGroup,
       this.placementGroup
     );
+    this.setCueStyle('golden_monarch');
     this.hideAim();
   }
 
+  /** Switch the aim guideline & ghost-ball reticle aesthetic to match the active equipped cue. */
+  setCueStyle(cueId: string): void {
+    const style = getCueGuideStyle(cueId);
+    this.currentStyle = style;
+    this.outlineMat.color.setHex(style.outlineColor);
+    this.ghostDotMat.color.setHex(style.coreColor);
+
+    const ribbonMats = [this.mainCoreMat, this.targetCoreMat, this.deflectCoreMat];
+    for (const mat of ribbonMats) {
+      mat.uniforms.uColorCore.value.setHex(style.coreColor);
+      mat.uniforms.uColorAccent.value.setHex(style.accentColor);
+      mat.uniforms.uPatternId.value = style.patternId;
+    }
+    this.ghostRingMat.uniforms.uColorCore.value.setHex(style.ghostRingColor);
+    this.ghostRingMat.uniforms.uColorAccent.value.setHex(style.accentColor);
+    this.ghostRingMat.uniforms.uPatternId.value = style.patternId;
+  }
+
+  getCurrentCueStyle(): CueGuideStyle {
+    return this.currentStyle;
+  }
+
   private createRibbonPair(
-    coreMat: THREE.MeshBasicMaterial,
+    coreMat: THREE.ShaderMaterial,
     outlineOrder: number,
     coreOrder: number
   ): RibbonPair {
@@ -260,7 +267,7 @@ export class AimVisuals {
     core.renderOrder = coreOrder;
     core.frustumCulled = false;
 
-    return { outline, core };
+    return { outline, core, coreMat };
   }
 
   private placeRibbon(
@@ -280,6 +287,10 @@ export class AimVisuals {
       return;
     }
 
+    const wScale = this.currentStyle.widthScale;
+    const scaledCore = coreWidth * wScale;
+    const scaledOut = outlineWidth * (0.65 + 0.35 * wScale);
+
     const midX = (a.x + b.x) * 0.5;
     const midZ = (a.z + b.z) * 0.5;
     const yaw = -Math.atan2(dz, dx);
@@ -287,12 +298,13 @@ export class AimVisuals {
     pair.outline.visible = true;
     pair.outline.position.set(midX, y - 0.0005, midZ);
     pair.outline.rotation.set(0, yaw, 0);
-    pair.outline.scale.set(len + outlineWidth * 0.5, 1, outlineWidth);
+    pair.outline.scale.set(len + scaledOut * 0.45, 1, scaledOut);
 
     pair.core.visible = true;
     pair.core.position.set(midX, y, midZ);
     pair.core.rotation.set(0, yaw, 0);
-    pair.core.scale.set(len, 1, coreWidth);
+    pair.core.scale.set(len, 1, scaledCore);
+    pair.coreMat.uniforms.uLength.value = len;
   }
 
   private hideRibbon(pair: RibbonPair): void {
@@ -303,14 +315,20 @@ export class AimVisuals {
   setOpacity(opacity: number): void {
     this.baseOpacity = Math.max(0.45, Math.min(1.0, opacity));
     this.outlineMat.opacity = 0.88 * this.baseOpacity;
-    this.mainCoreMat.opacity = 0.98 * this.baseOpacity;
-    this.targetCoreMat.opacity = 0.98 * this.baseOpacity;
-    this.deflectCoreMat.opacity = 0.92 * this.baseOpacity;
-    this.ghostCoreMat.opacity = 0.98 * this.baseOpacity;
+    this.mainCoreMat.uniforms.uOpacity.value = 0.98 * this.baseOpacity;
+    this.targetCoreMat.uniforms.uOpacity.value = 0.98 * this.baseOpacity;
+    this.deflectCoreMat.uniforms.uOpacity.value = 0.92 * this.baseOpacity;
+    this.ghostRingMat.uniforms.uOpacity.value = 0.98 * this.baseOpacity;
+    this.ghostDotMat.opacity = 0.98 * this.baseOpacity;
   }
 
   update(dt: number): void {
     this.pulseTime += dt;
+    this.mainCoreMat.uniforms.uTime.value = this.pulseTime;
+    this.targetCoreMat.uniforms.uTime.value = this.pulseTime;
+    this.deflectCoreMat.uniforms.uTime.value = this.pulseTime;
+    this.ghostRingMat.uniforms.uTime.value = this.pulseTime;
+
     if (this.placementGroup.visible) {
       const pulse = 1 + Math.sin(this.pulseTime * 4.8) * 0.08;
       this.placementRing.scale.setScalar(pulse);
@@ -332,7 +350,7 @@ export class AimVisuals {
     const dz = prediction.ghostBall.z - prediction.cueStart.z;
     const fullDist = Math.hypot(dx, dz);
 
-    // Start crisp line right at cue ball surface and stop right at ghost circle rim (exact 8-Ball Pool look!)
+    // Start crisp line right at cue ball surface and stop right at ghost circle rim
     const trimStart = Math.min(fullDist * 0.35, BALL_RADIUS * 0.95);
     const trimEnd = Math.min(fullDist * 0.35, BALL_RADIUS * 0.98);
     const ux = fullDist > 1e-5 ? dx / fullDist : 1;
@@ -347,14 +365,14 @@ export class AimVisuals {
       z: prediction.ghostBall.z - uz * trimEnd,
     };
 
-    this.placeRibbon(this.mainRibbon, lineStart, lineEnd, 0.0072, 0.0135, this.planeY);
+    this.placeRibbon(this.mainRibbon, lineStart, lineEnd, 0.008, 0.014, this.planeY);
 
     this.ghostGroup.visible = true;
     this.ghostGroup.position.set(prediction.ghostBall.x, this.planeY, prediction.ghostBall.z);
 
     if (prediction.isIllegalTarget) {
-      this.ghostCoreMat.color.setHex(0xff4757);
-      this.mainCoreMat.color.setHex(0xff5252);
+      this.mainCoreMat.uniforms.uIllegal.value = 1.0;
+      this.ghostRingMat.uniforms.uIllegal.value = 1.0;
       this.ghostCenterDot.visible = false;
       this.illegalCrossA.visible = true;
       this.illegalCrossB.visible = true;
@@ -363,9 +381,10 @@ export class AimVisuals {
       return;
     }
 
-    this.ghostCoreMat.color.setHex(0xffffff);
-    this.mainCoreMat.color.setHex(0xffffff);
-    this.targetCoreMat.color.setHex(0xffffff);
+    this.mainCoreMat.uniforms.uIllegal.value = 0.0;
+    this.targetCoreMat.uniforms.uIllegal.value = 0.0;
+    this.deflectCoreMat.uniforms.uIllegal.value = 0.0;
+    this.ghostRingMat.uniforms.uIllegal.value = 0.0;
     this.ghostCenterDot.visible = true;
     this.illegalCrossA.visible = false;
     this.illegalCrossB.visible = false;
@@ -375,8 +394,8 @@ export class AimVisuals {
         this.targetRibbon,
         prediction.targetStart,
         prediction.targetEnd,
-        0.0074,
-        0.0138,
+        0.0082,
+        0.0144,
         this.planeY + 0.0004
       );
     } else {
@@ -397,8 +416,8 @@ export class AimVisuals {
           this.deflectRibbon,
           dStart,
           prediction.cueDeflectEnd,
-          0.0058,
-          0.0112,
+          0.0064,
+          0.0118,
           this.planeY
         );
       } else {
@@ -448,7 +467,8 @@ export class AimVisuals {
     this.mainCoreMat.dispose();
     this.targetCoreMat.dispose();
     this.deflectCoreMat.dispose();
-    this.ghostCoreMat.dispose();
+    this.ghostRingMat.dispose();
+    this.ghostDotMat.dispose();
     this.illegalMat.dispose();
     this.placementMat.dispose();
     this.kitchenMat.dispose();

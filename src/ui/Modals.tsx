@@ -12,7 +12,14 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import type { AIDifficulty, QualityPreset, SaveData, TournamentState } from '../core/types';
+import type {
+  AIDifficulty,
+  AimWheelPosition,
+  PoolRuleSet,
+  QualityPreset,
+  SaveData,
+  TournamentState,
+} from '../core/types';
 import {
   canClaimDailyReward,
   DAILY_REWARD_SCHEDULE,
@@ -28,8 +35,10 @@ import {
    1. AI MATCH SETUP MODAL
    ============================================================================ */
 interface MatchSetupModalProps {
+  ruleSet: PoolRuleSet;
+  onChangeRuleSet: (ruleSet: PoolRuleSet) => void;
   onClose: () => void;
-  onStartAI: (difficulty: AIDifficulty) => void;
+  onStartAI: (difficulty: AIDifficulty, ruleSet: PoolRuleSet) => void;
 }
 
 const AI_TIERS: Array<{ id: AIDifficulty; title: string; opponent: string; detail: string; reward: string }> = [
@@ -63,7 +72,12 @@ const AI_TIERS: Array<{ id: AIDifficulty; title: string; opponent: string; detai
   },
 ];
 
-export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({ onClose, onStartAI }) => {
+export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({
+  ruleSet,
+  onChangeRuleSet,
+  onClose,
+  onStartAI,
+}) => {
   const [selected, setSelected] = useState<AIDifficulty>('intermediate');
 
   return (
@@ -76,6 +90,25 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({ onClose, onSta
           </button>
         </div>
         <div className="brass-rule" />
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          {(
+            [
+              { id: '8ball', label: '8-BALL' },
+              { id: '9ball', label: '9-BALL' },
+              { id: '10ball', label: '10-BALL' },
+            ] as const
+          ).map((r) => (
+            <button
+              key={r.id}
+              className={`btn btn-sm ${ruleSet === r.id ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ flex: 1 }}
+              onClick={() => onChangeRuleSet(r.id)}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {AI_TIERS.map((tier) => (
@@ -109,9 +142,9 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({ onClose, onSta
           ))}
         </div>
 
-        <button className="btn btn-primary" onClick={() => onStartAI(selected)}>
+        <button className="btn btn-primary" onClick={() => onStartAI(selected, ruleSet)}>
           <Play size={16} strokeWidth={1.8} />
-          Start Match
+          Start {ruleSet === '9ball' ? '9-Ball' : ruleSet === '10ball' ? '10-Ball' : '8-Ball'} Match
         </button>
       </div>
     </div>
@@ -469,7 +502,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
 
   return (
-    <div className="modal-backdrop interactive">
+    <div className="modal-backdrop interactive" style={{ zIndex: 85 }}>
       <div className="panel modal-card">
         <div className="modal-header">
           <h2 className="modal-title">Settings</h2>
@@ -640,6 +673,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span className="mono" style={{ width: 34, textAlign: 'right', fontSize: 12 }}>
                 {save.controls.aimSensitivity.toFixed(1)}x
               </span>
+            </div>
+          </div>
+
+          <div className="field-row">
+            <span style={{ color: 'var(--text-secondary)' }}>Aim Wheel Position</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(
+                [
+                  ['bottom', 'Bottom'],
+                  ['right', 'Right'],
+                ] as Array<[AimWheelPosition, string]>
+              ).map(([pos, label]) => (
+                <button
+                  key={pos}
+                  className={`btn btn-sm ${
+                    save.controls.aimWheelPosition === pos ? 'btn-primary' : 'btn-secondary'
+                  }`}
+                  onClick={() =>
+                    onUpdateSave((prev) => ({
+                      ...prev,
+                      controls: { ...prev.controls, aimWheelPosition: pos },
+                    }))
+                  }
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
