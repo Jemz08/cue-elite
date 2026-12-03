@@ -1,5 +1,5 @@
 {
-  "version": "1.0-97ecd41",
-  "builtAt": "2026-12-03T04:11:27.760Z",
-  "commitMessage": "fix(android-ota): publish live GitHub Releases OTA pack and add dual-source manifest fallback"
+  "version": "1.0-130521d",
+  "builtAt": "2026-12-03T05:33:06.532Z",
+  "commitMessage": "Add 9-Ball & 10-Ball modes, per-cue GLSL aim guidelines, aim wheel position setting, in-game settings, separated FREE camera"
 }
