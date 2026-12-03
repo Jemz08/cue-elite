@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "18 unique per-cue floating particle textures normalized to 128x128 RGBA WebP sprites from user-supplied itch.io packs.",
+  "description": "19 unique per-cue floating particle textures normalized to 128x128 RGBA WebP sprites.",
   "packs": {
     "pack1_kronbits": {
       "packName": "Particle Pack (1000 Free Game Assets)",
@@ -225,6 +225,18 @@
       "sourceUrl": "https://jellyfish0.itch.io/textures-for-particles-3",
       "sourceAsset": "masks for particles 3 transparent/2.png",
       "license": "Free for personal & commercial use (itch.io)"
+    },
+    {
+      "cueId": "hallow_reaper",
+      "file": "fx/particles/hallow_reaper.webp",
+      "motif": "Haunted Spectral Ghost Wisp",
+      "sizePx": 128,
+      "pack": "CUE: ELITE Limited Edition Original",
+      "author": "CUE: ELITE Art Pipeline",
+      "sourceUrl": "internal://procedural-rgba",
+      "sourceAsset": "procedural/hallow_reaper_ghost_wisp.webp",
+      "license": "Project Original",
+      "technical_checks_passed": true
     }
   ]
 }

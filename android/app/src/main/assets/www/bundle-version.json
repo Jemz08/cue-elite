@@ -1,5 +1,5 @@
 {
-  "version": "1.0-0ab3fe8",
-  "builtAt": "2026-12-03T07:00:45.275Z",
-  "commitMessage": "fix(audio): resolve custom audio under Android WebView /www/ and eagerly prefetch/decode all 6 clips"
+  "version": "1.0-d94c694",
+  "builtAt": "2026-12-03T12:19:40.317Z",
+  "commitMessage": "feat(cues): add Limited Edition HALLOW REAPER cue with sculpted jack-o'-lantern pommel, curved flame horn, dual violet/fire GLSL aura, flapp"
 }
