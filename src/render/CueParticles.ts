@@ -561,8 +561,11 @@ export function requestCueParticleTexture(
   }
   pendingTextureCbs.set(key, [onReady]);
 
-  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-  const url = `${base.endsWith('/') ? base : `${base}/`}${key}`;
+  const cleanKey = key.replace(/^\/+/, '');
+  const url =
+    typeof window !== 'undefined' && /^https?:\/\//i.test(window.location?.href ?? '')
+      ? new URL(cleanKey, window.location.href).href
+      : `./${cleanKey}`;
   const loader = new THREE.TextureLoader();
   loader.load(
     url,

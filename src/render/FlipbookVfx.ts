@@ -1039,8 +1039,10 @@ export function requestFlipbookTexture(
     return null;
   }
   pendingCallbacks.set(name, [onReady]);
-  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-  const url = `${base.endsWith('/') ? base : `${base}/`}fx/${name}.webp`;
+  const url =
+    typeof window !== 'undefined' && /^https?:\/\//i.test(window.location?.href ?? '')
+      ? new URL(`fx/${name}.webp`, window.location.href).href
+      : `./fx/${name}.webp`;
   const loader = new THREE.TextureLoader();
   loader.load(
     url,

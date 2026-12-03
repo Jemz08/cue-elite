@@ -3,7 +3,7 @@ import type { AudioSettings } from '../core/types';
 
 type SampleId = 'ballHit' | 'lobbyMusic' | 'win' | 'rackLoad' | 'dailyLogin' | 'itemBuy';
 
-const SAMPLE_PATHS: Record<SampleId, string> = {
+export const SAMPLE_PATHS: Record<SampleId, string> = {
   ballHit: 'audio/ball_hit.wav',
   lobbyMusic: 'audio/lobby_music.mp3',
   win: 'audio/win.mp3',
@@ -12,10 +12,24 @@ const SAMPLE_PATHS: Record<SampleId, string> = {
   itemBuy: 'audio/item_buy.mp3',
 };
 
-function resolveAudioUrl(relativePath: string): string {
-  const base =
-    (import.meta as unknown as { env?: { BASE_URL?: string } })?.env?.BASE_URL ?? '/';
-  return `${base.endsWith('/') ? base : `${base}/`}${relativePath}`;
+/**
+ * Resolves relative asset paths cleanly against the active page URL.
+ * Critical for Android WebViewAssetLoader (`https://appassets.androidplatform.net/www/index.html`)
+ * where root-relative `/audio/...` would drop `/www/` and 404.
+ */
+export function resolveAudioUrl(relativePath: string, pageHref?: string): string {
+  const clean = relativePath.replace(/^\/+/, '');
+  const href =
+    pageHref ??
+    (typeof window !== 'undefined' && window.location?.href ? window.location.href : undefined);
+  if (href && /^https?:\/\//i.test(href)) {
+    try {
+      return new URL(clean, href).href;
+    } catch {
+      // Fall through to relative './' path
+    }
+  }
+  return `./${clean}`;
 }
 
 /**
@@ -42,12 +56,14 @@ export class AudioEngine {
   private ambienceGain: GainNode | null = null;
   private uiGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  /** Fallback pre-synthesized bank of 5 phenolic ball-clack impulses if WAV is still decoding */
+  /** Fallback pre-synthesized bank of 5 phenolic ball-clack impulses if WAV is unavailable */
   private phenolicClickBuffers: AudioBuffer[] = [];
 
   // Mastered custom audio sample buffers loaded from public/audio/
+  private rawSamples = new Map<SampleId, ArrayBuffer>();
+  private rawPromises = new Map<SampleId, Promise<ArrayBuffer | null>>();
   private samples = new Map<SampleId, AudioBuffer>();
-  private samplesLoadStarted = false;
+  private decodePromises = new Map<SampleId, Promise<AudioBuffer | null>>();
   private lobbySource: AudioBufferSourceNode | null = null;
   private inLobbyMode = true;
   private activeBallVoices = 0;
@@ -74,6 +90,8 @@ export class AudioEngine {
     if (events) {
       this.bindEvents(events);
     }
+    // Pre-fetch all 6 user custom audio clips immediately on boot (no user gesture needed for fetch)
+    this.prefetchRawSamples();
   }
 
   private bindEvents(events: EventBus): void {
@@ -127,7 +145,7 @@ export class AudioEngine {
     );
   }
 
-  /** Unlock / initialize AudioContext inside a user touch/click gesture (Android requirement) */
+  /** Unlock / initialize AudioContext inside a user touch/click gesture (or on boot in Android WebView) */
   unlock(): void {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
@@ -191,35 +209,98 @@ export class AudioEngine {
       this.applyVolumes();
       this.startRoomAmbience();
       this.startLoungeMusic();
-      this.preloadCustomSamples();
     }
+
+    // Always kick off decoding for any custom samples not yet decoded
+    this.preloadCustomSamples();
 
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      this.ctx
+        .resume()
+        .then(() => {
+          this.ensureLobbyMusicStarted();
+        })
+        .catch(() => {});
+    } else {
+      this.ensureLobbyMusicStarted();
     }
-    this.ensureLobbyMusicStarted();
   }
 
-  /** Preload and decode all custom mastered audio clips from public/audio/ */
-  private preloadCustomSamples(): void {
-    if (this.samplesLoadStarted || !this.ctx || typeof fetch !== 'function') return;
-    this.samplesLoadStarted = true;
-    const ctx = this.ctx;
-
+  /** Immediately fetch raw audio bytes into RAM on startup so clips decode without lag */
+  private prefetchRawSamples(): void {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     (Object.keys(SAMPLE_PATHS) as SampleId[]).forEach((id) => {
-      const url = resolveAudioUrl(SAMPLE_PATHS[id]);
-      fetch(url)
-        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
-        .then((ab) => ctx.decodeAudioData(ab))
-        .then((decoded) => {
+      void this.fetchRawSample(id);
+    });
+  }
+
+  private fetchRawSample(id: SampleId): Promise<ArrayBuffer | null> {
+    const cached = this.rawSamples.get(id);
+    if (cached) return Promise.resolve(cached);
+    const inflight = this.rawPromises.get(id);
+    if (inflight) return inflight;
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+
+    const url = resolveAudioUrl(SAMPLE_PATHS[id]);
+    const promise = fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((ab) => {
+        this.rawSamples.set(id, ab);
+        return ab;
+      })
+      .catch(() => {
+        // Clear failed promise so a later retry can succeed
+        this.rawPromises.delete(id);
+        return null;
+      });
+    this.rawPromises.set(id, promise);
+    return promise;
+  }
+
+  private decodeSample(id: SampleId): Promise<AudioBuffer | null> {
+    const ready = this.samples.get(id);
+    if (ready) return Promise.resolve(ready);
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(null);
+    const inflight = this.decodePromises.get(id);
+    if (inflight) return inflight;
+
+    const promise = this.fetchRawSample(id)
+      .then((ab) => {
+        if (!ab || !this.ctx) return null;
+        // Slice copy so decodeAudioData never detaches our cached raw buffer
+        const copy = ab.slice(0);
+        return new Promise<AudioBuffer>((resolve, reject) => {
+          const maybePromise = ctx.decodeAudioData(copy, resolve, reject);
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(resolve, reject);
+          }
+        });
+      })
+      .then((decoded) => {
+        if (decoded) {
           this.samples.set(id, decoded);
           if (id === 'lobbyMusic') {
             this.ensureLobbyMusicStarted();
           }
-        })
-        .catch(() => {
-          // Graceful fallback to procedural Web Audio synthesis
-        });
+        }
+        return decoded;
+      })
+      .catch(() => {
+        this.decodePromises.delete(id);
+        return null;
+      });
+    this.decodePromises.set(id, promise);
+    return promise;
+  }
+
+  /** Preload and decode all custom mastered audio clips from public/audio/ */
+  private preloadCustomSamples(): void {
+    if (!this.ctx || typeof fetch !== 'function') return;
+    (Object.keys(SAMPLE_PATHS) as SampleId[]).forEach((id) => {
+      if (!this.samples.has(id)) {
+        void this.decodeSample(id);
+      }
     });
   }
 
@@ -239,6 +320,7 @@ export class AudioEngine {
 
   private ensureLobbyMusicStarted(): void {
     if (!this.ctx || !this.lobbyMusicGain || this.lobbySource) return;
+    if (this.ctx.state !== 'running') return;
     const buf = this.samples.get('lobbyMusic');
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -843,8 +925,8 @@ export class AudioEngine {
     }
   }
 
-  private playOneShotSample(
-    id: SampleId,
+  private playBufferNow(
+    buf: AudioBuffer,
     bus: 'sfx' | 'ui',
     gainLevel = 0.92,
     duckDip?: number,
@@ -853,8 +935,6 @@ export class AudioEngine {
     if (!this.ctx) return false;
     const targetBus = bus === 'ui' ? this.uiGain : this.sfxGain;
     if (!targetBus) return false;
-    const buf = this.samples.get(id);
-    if (!buf) return false;
 
     if (duckDip !== undefined && duckHoldSec !== undefined) {
       this.duckMusic(duckDip, duckHoldSec, 0.38);
@@ -871,46 +951,89 @@ export class AudioEngine {
     return true;
   }
 
+  private playOneShotWithDecode(
+    id: SampleId,
+    bus: 'sfx' | 'ui',
+    gainLevel: number,
+    duckDip: number,
+    duckHoldSec: number,
+    fallback: () => void
+  ): void {
+    if (!this.ctx) return;
+    const ready = this.samples.get(id);
+    if (ready) {
+      this.playBufferNow(ready, bus, gainLevel, duckDip, duckHoldSec);
+      return;
+    }
+    if (typeof fetch !== 'function') {
+      fallback();
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      fallback();
+    }, 650);
+    void this.decodeSample(id).then((decoded) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (decoded) {
+        this.playBufferNow(decoded, bus, gainLevel, duckDip, duckHoldSec);
+      } else {
+        fallback();
+      }
+    });
+  }
+
   /** Plays iconic 8-Ball Pool rack-loading ball gather sound every new match / rematch */
   playRackLoad(): void {
-    if (this.playOneShotSample('rackLoad', 'sfx', 0.95, 0.48, 1.25)) return;
-    // Fallback brief wooden rack tap if clip is still decoding
-    if (!this.ctx || !this.sfxGain) return;
-    const now = this.ctx.currentTime;
-    for (let i = 0; i < 4; i++) {
-      this.tone(now + i * 0.045, 1650 - i * 110, 920, 'triangle', 0.14, 0.04, 0, 2600);
-    }
+    this.playOneShotWithDecode('rackLoad', 'sfx', 0.95, 0.48, 1.25, () => {
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime;
+      for (let i = 0; i < 4; i++) {
+        this.tone(now + i * 0.045, 1650 - i * 110, 920, 'triangle', 0.14, 0.04, 0, 2600);
+      }
+    });
   }
 
   /** Plays 8-Ball Pool sent-gift chime when claiming the Daily Login Reward */
   playDailyReward(): void {
-    if (this.playOneShotSample('dailyLogin', 'ui', 0.98, 0.32, 2.2)) return;
-    this.playUiClick(true);
+    this.playOneShotWithDecode('dailyLogin', 'ui', 0.98, 0.32, 2.2, () => {
+      this.playUiClick(true);
+    });
   }
 
   /** Plays 8-Ball Pool daily-bonus celebration when purchasing a new Cue, Table, or Style item */
   playItemBuy(): void {
-    if (this.playOneShotSample('itemBuy', 'ui', 0.96, 0.36, 1.4)) return;
-    this.playUiClick(true);
+    this.playOneShotWithDecode('itemBuy', 'ui', 0.96, 0.36, 1.4, () => {
+      this.playUiClick(true);
+    });
   }
 
   playMatchStinger(victory: boolean): void {
     if (!this.ctx || !this.sfxGain) return;
-    if (victory && this.playOneShotSample('win', 'sfx', 1.0, 0.2, 1.85)) {
+    const playFallbackStinger = () => {
+      if (!this.ctx || !this.sfxGain) return;
+      this.duckMusic(0.28, 1.35, 0.38);
+      const now = this.ctx.currentTime;
+      const notes = victory
+        ? [293.66, 369.99, 440.0, 587.33, 739.99]
+        : [293.66, 261.63, 220.0, 174.61];
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.105;
+        this.tone(t, freq, freq, 'triangle', 0.16, 0.95, 0, 2200);
+        if (victory) {
+          this.tone(t + 0.01, freq * 2, freq * 2, 'sine', 0.055, 0.65, 0);
+        }
+      });
+    };
+    if (victory) {
+      this.playOneShotWithDecode('win', 'sfx', 1.0, 0.2, 1.85, playFallbackStinger);
       return;
     }
-    this.duckMusic(0.28, 1.35, 0.38);
-    const now = this.ctx.currentTime;
-    const notes = victory
-      ? [293.66, 369.99, 440.0, 587.33, 739.99]
-      : [293.66, 261.63, 220.0, 174.61];
-    notes.forEach((freq, i) => {
-      const t = now + i * 0.105;
-      this.tone(t, freq, freq, 'triangle', 0.16, 0.95, 0, 2200);
-      if (victory) {
-        this.tone(t + 0.01, freq * 2, freq * 2, 'sine', 0.055, 0.65, 0);
-      }
-    });
+    playFallbackStinger();
   }
 
   private tone(
@@ -1242,7 +1365,12 @@ export class AudioEngine {
 
   resume(): void {
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      this.ctx
+        .resume()
+        .then(() => {
+          this.ensureLobbyMusicStarted();
+        })
+        .catch(() => {});
     }
   }
 
@@ -1262,6 +1390,9 @@ export class AudioEngine {
       this.lobbySource = null;
     }
     this.samples.clear();
+    this.decodePromises.clear();
+    this.rawSamples.clear();
+    this.rawPromises.clear();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

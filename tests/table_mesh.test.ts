@@ -175,3 +175,25 @@ test('all 6 custom mastered audio assets exist and SaveManager persists ultra qu
   const reloaded = mgr.load().data;
   assert.equal(reloaded.graphics.quality, 'ultra');
 });
+
+test('resolveAudioUrl preserves /www/ prefix for Android WebViewAssetLoader and never emits root /audio/', async () => {
+  const { resolveAudioUrl, SAMPLE_PATHS } = await import('../src/audio/AudioEngine');
+  const androidEntry = 'https://appassets.androidplatform.net/www/index.html';
+  const localhostEntry = 'http://127.0.0.1:3000/';
+
+  for (const rel of Object.values(SAMPLE_PATHS)) {
+    const androidUrl = resolveAudioUrl(rel, androidEntry);
+    assert.equal(
+      androidUrl,
+      `https://appassets.androidplatform.net/www/${rel}`,
+      `Android WebView audio URL must include /www/: ${androidUrl}`
+    );
+
+    const localUrl = resolveAudioUrl(rel, localhostEntry);
+    assert.equal(localUrl, `http://127.0.0.1:3000/${rel}`);
+
+    const relativeFallback = resolveAudioUrl(rel, '');
+    assert.equal(relativeFallback, `./${rel}`, 'Fallback audio URL must be ./ relative, never /');
+  }
+});
+

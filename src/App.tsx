@@ -331,12 +331,14 @@ export const App: React.FC = () => {
     const input = new TouchInputController(canvas, engine, () => screenRef.current);
     engine.start();
 
-    // Unlock Web Audio on first user touch/click anywhere so lobby music starts cleanly on Android
+    // Eagerly boot & decode all 6 custom audio clips on launch (Android WebView allows autoplay immediately;
+    // desktop browsers still decode all samples in RAM and resume cleanly on first tap/keypress)
+    engine.audio.unlock();
     const unlockOnGesture = () => {
       engine.audio.unlock();
     };
-    window.addEventListener('pointerdown', unlockOnGesture, { once: true, passive: true });
-    window.addEventListener('keydown', unlockOnGesture, { once: true });
+    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockOnGesture);
 
     engineRef.current = engine;
     inputRef.current = input;
