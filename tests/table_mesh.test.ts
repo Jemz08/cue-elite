@@ -197,3 +197,31 @@ test('resolveAudioUrl preserves /www/ prefix for Android WebViewAssetLoader and 
   }
 });
 
+test('LoadingScreen uses cleaned loading-bg.webp splash art and real incremental audio/engine boot progress', async () => {
+  const splashPath = path.join(process.cwd(), 'public', 'loading-bg.webp');
+  assert.ok(fs.existsSync(splashPath), 'public/loading-bg.webp must exist');
+  assert.ok(fs.statSync(splashPath).size > 20000, 'loading-bg.webp must be a real high-res image');
+
+  const lsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'ui', 'LoadingScreen.tsx'), 'utf8');
+  assert.match(lsSrc, /\.\/loading-bg\.webp/);
+  assert.match(lsSrc, /role="progressbar"/);
+  assert.match(lsSrc, /aria-valuenow=/);
+
+  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  assert.match(appSrc, /preloadAllSamplesWithProgress/);
+  assert.match(appSrc, /preloadStartupAssets/);
+
+  const { AudioEngine, SAMPLE_PATHS } = await import('../src/audio/AudioEngine');
+  const engine = new AudioEngine({ master: 0.8, sfx: 0.8, music: 0.5, ambience: 0.4 });
+  const events: Array<[number, number]> = [];
+  await engine.preloadAllSamplesWithProgress((loaded, total) => {
+    events.push([loaded, total]);
+  }, 500);
+  const totalSamples = Object.keys(SAMPLE_PATHS).length;
+  assert.ok(events.length >= 1, 'preloadAllSamplesWithProgress must emit progress');
+  assert.equal(events[events.length - 1][1], totalSamples);
+  assert.equal(events[events.length - 1][0], totalSamples);
+  engine.dispose();
+});
+
+

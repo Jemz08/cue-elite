@@ -33,6 +33,7 @@ import { SceneEngine } from './render/SceneEngine';
 import { SaveManager } from './save/SaveManager';
 import { CueShowroom } from './ui/CueShowroom';
 import { GameHUD, type PlayCameraSelection } from './ui/GameHUD';
+import { LoadingScreen } from './ui/LoadingScreen';
 import { MainMenu } from './ui/MainMenu';
 import {
   DailyRewardsModal,
@@ -85,6 +86,28 @@ async function exitFullscreenSafe(): Promise<void> {
   }
 }
 
+function preloadImageAsset(src: string, timeoutMs = 1200): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined') {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    const img = new Image();
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = src;
+    if (img.complete) finish();
+  });
+}
+
 export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<SceneEngine | null>(null);
@@ -94,6 +117,11 @@ export const App: React.FC = () => {
   const [screen, setScreen] = useState<ActiveScreen>('MENU');
   const screenRef = useRef<ActiveScreen>('MENU');
   screenRef.current = screen;
+
+  const [bootProgress, setBootProgress] = useState(4);
+  const [bootStage, setBootStage] = useState('Initializing championship arena');
+  const [bootExiting, setBootExiting] = useState(false);
+  const [bootDone, setBootDone] = useState(false);
 
   const [selectedRuleSet, setSelectedRuleSet] = useState<PoolRuleSet>('8ball');
   const [inGameSettingsOpen, setInGameSettingsOpen] = useState(false);
@@ -235,120 +263,202 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Initialize Three.js r187 SceneEngine and Multi-Touch Input Controller once
+  // Initialize Three.js r187 SceneEngine and Multi-Touch Input Controller with real boot progress
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const initialSave = saveManager.load().data;
-    const engine = new SceneEngine(canvas, initialSave, {
-      onMatchStateChange: (nextState) => {
-        setMatchState({ ...nextState });
-      },
-      onPocketedOrderChange: (ordered) => {
-        setPocketedOrder(ordered);
-      },
-      onCallout: (nextCallout) => {
-        setCallout(nextCallout);
-        if (calloutTimer.current) clearTimeout(calloutTimer.current);
-        calloutTimer.current = setTimeout(() => setCallout(null), 2600);
-      },
-      onFpsUpdate: (val) => setFps(val),
-      onMatchComplete: ({ won, mode, difficulty, ballsPotted, wonByEightBall }) => {
-        setSave((prev) => {
-          const result = applyMatchCompletion({
-            save: prev,
-            mode,
-            difficulty,
-            won,
-            ballsPotted,
-            wonByEightBall,
-          });
-          let finalSave = result.updatedSave;
+    let cancelled = false;
+    let engine: SceneEngine | null = null;
+    let input: TouchInputController | null = null;
+    let unlockOnGesture: (() => void) | null = null;
+    let finishExitTimer: ReturnType<typeof setTimeout> | null = null;
+    let finishHoldTimer: ReturnType<typeof setTimeout> | null = null;
+    let maxBootFailsafe: ReturnType<typeof setTimeout> | null = null;
+    let finalized = false;
 
-          if (mode === 'tournament' && finalSave.tournament) {
-            const updatedBracket = recordTournamentPlayerResult(finalSave.tournament, won);
-            finalSave = { ...finalSave, tournament: updatedBracket };
-            if (updatedBracket.champion) {
-              finalSave = addXpAndCoins(finalSave, 350, updatedBracket.grandPrize);
-              const unlockedSecret = !finalSave.unlockedCues.includes('eclipse_singularity');
-              finalSave = {
-                ...finalSave,
-                unlockedCues: unlockedSecret
-                  ? [...finalSave.unlockedCues, 'eclipse_singularity']
-                  : finalSave.unlockedCues,
-                cueLevels: unlockedSecret
-                  ? { ...finalSave.cueLevels, eclipse_singularity: 1 }
-                  : finalSave.cueLevels,
-                career: {
-                  ...finalSave.career,
-                  tournamentsWon: finalSave.career.tournamentsWon + 1,
-                },
-              };
-              if (unlockedSecret) {
-                engineRef.current?.events.emit('audio:cueEquip', {
-                  cueEffect: 'eclipse',
-                  rarity: 'Secret',
-                });
-                setCallout({
-                  title: 'Secret Relic Unlocked',
-                  subtitle: 'ECLIPSE SINGULARITY added to your showroom',
-                  tone: 'positive',
-                });
+    const reportBoot = (pct: number, stage: string) => {
+      if (cancelled) return;
+      setBootProgress((prev) => Math.max(prev, Math.min(100, pct)));
+      setBootStage(stage);
+    };
+
+    const completeBoot = () => {
+      if (cancelled || finalized) return;
+      finalized = true;
+      if (maxBootFailsafe) {
+        clearTimeout(maxBootFailsafe);
+        maxBootFailsafe = null;
+      }
+      setBootProgress(100);
+      setBootStage('Ready');
+      // Let the player see the molten bar cleanly hit 100% before crossfading into the 3D table
+      finishHoldTimer = setTimeout(() => {
+        if (cancelled) return;
+        setBootExiting(true);
+        finishExitTimer = setTimeout(() => {
+          if (!cancelled) setBootDone(true);
+        }, 420);
+      }, 280);
+    };
+
+    // Absolute safety ceiling so a stalled network or unusual WebView can never trap the loading screen
+    maxBootFailsafe = setTimeout(completeBoot, 5800);
+
+    const runBootPipeline = async () => {
+      // Stage 1: Paint splash art immediately & preload key brand imagery
+      reportBoot(10, 'Loading splash & profile');
+      await Promise.all([
+        preloadImageAsset('./loading-bg.webp', 900),
+        preloadImageAsset('./logo.webp', 700),
+      ]);
+      if (cancelled) return;
+
+      // Yield one frame so the loading screen renders visibly before WebGL allocates 3D meshes & PBR textures
+      reportBoot(18, 'Building 3D arena & table');
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      if (cancelled) return;
+
+      const initialSave = saveManager.load().data;
+      engine = new SceneEngine(canvas, initialSave, {
+        onMatchStateChange: (nextState) => {
+          setMatchState({ ...nextState });
+        },
+        onPocketedOrderChange: (ordered) => {
+          setPocketedOrder(ordered);
+        },
+        onCallout: (nextCallout) => {
+          setCallout(nextCallout);
+          if (calloutTimer.current) clearTimeout(calloutTimer.current);
+          calloutTimer.current = setTimeout(() => setCallout(null), 2600);
+        },
+        onFpsUpdate: (val) => setFps(val),
+        onMatchComplete: ({ won, mode, difficulty, ballsPotted, wonByEightBall }) => {
+          setSave((prev) => {
+            const result = applyMatchCompletion({
+              save: prev,
+              mode,
+              difficulty,
+              won,
+              ballsPotted,
+              wonByEightBall,
+            });
+            let finalSave = result.updatedSave;
+
+            if (mode === 'tournament' && finalSave.tournament) {
+              const updatedBracket = recordTournamentPlayerResult(finalSave.tournament, won);
+              finalSave = { ...finalSave, tournament: updatedBracket };
+              if (updatedBracket.champion) {
+                finalSave = addXpAndCoins(finalSave, 350, updatedBracket.grandPrize);
+                const unlockedSecret = !finalSave.unlockedCues.includes('eclipse_singularity');
+                finalSave = {
+                  ...finalSave,
+                  unlockedCues: unlockedSecret
+                    ? [...finalSave.unlockedCues, 'eclipse_singularity']
+                    : finalSave.unlockedCues,
+                  cueLevels: unlockedSecret
+                    ? { ...finalSave.cueLevels, eclipse_singularity: 1 }
+                    : finalSave.cueLevels,
+                  career: {
+                    ...finalSave.career,
+                    tournamentsWon: finalSave.career.tournamentsWon + 1,
+                  },
+                };
+                if (unlockedSecret) {
+                  engineRef.current?.events.emit('audio:cueEquip', {
+                    cueEffect: 'eclipse',
+                    rarity: 'Secret',
+                  });
+                  setCallout({
+                    title: 'Secret Relic Unlocked',
+                    subtitle: 'ECLIPSE SINGULARITY added to your showroom',
+                    tone: 'positive',
+                  });
+                }
               }
             }
-          }
 
-          // Unlock Secret relic ASTRAL HYPERNOVA on a 5-win streak!
-          if (
-            won &&
-            finalSave.career.winStreak >= 5 &&
-            !finalSave.unlockedCues.includes('astral_hypernova')
-          ) {
-            finalSave = {
-              ...finalSave,
-              unlockedCues: [...finalSave.unlockedCues, 'astral_hypernova'],
-              cueLevels: { ...finalSave.cueLevels, astral_hypernova: 1 },
-            };
-            engineRef.current?.events.emit('audio:cueEquip', {
-              cueEffect: 'nova',
-              rarity: 'Secret',
-            });
-            setCallout({
-              title: 'Secret Relic Unlocked',
-              subtitle: 'ASTRAL HYPERNOVA unlocked via 5-win streak!',
-              tone: 'positive',
-            });
-          }
+            // Unlock Secret relic ASTRAL HYPERNOVA on a 5-win streak!
+            if (
+              won &&
+              finalSave.career.winStreak >= 5 &&
+              !finalSave.unlockedCues.includes('astral_hypernova')
+            ) {
+              finalSave = {
+                ...finalSave,
+                unlockedCues: [...finalSave.unlockedCues, 'astral_hypernova'],
+                cueLevels: { ...finalSave.cueLevels, astral_hypernova: 1 },
+              };
+              engineRef.current?.events.emit('audio:cueEquip', {
+                cueEffect: 'nova',
+                rarity: 'Secret',
+              });
+              setCallout({
+                title: 'Secret Relic Unlocked',
+                subtitle: 'ASTRAL HYPERNOVA unlocked via 5-win streak!',
+                tone: 'positive',
+              });
+            }
 
-          setLastReward(result);
-          saveManager.save(finalSave);
-          return finalSave;
-        });
-      },
-    });
+            setLastReward(result);
+            saveManager.save(finalSave);
+            return finalSave;
+          });
+        },
+      });
 
-    const input = new TouchInputController(canvas, engine, () => screenRef.current);
-    engine.start();
+      input = new TouchInputController(canvas, engine, () => screenRef.current);
+      engineRef.current = engine;
+      inputRef.current = input;
+      engine.start();
 
-    // Eagerly boot & decode all 6 custom audio clips on launch (Android WebView allows autoplay immediately;
-    // desktop browsers still decode all samples in RAM and resume cleanly on first tap/keypress)
-    engine.audio.unlock();
-    const unlockOnGesture = () => {
+      // Eagerly boot & decode all 6 custom audio clips on launch (Android WebView allows autoplay immediately;
+      // desktop browsers still decode all samples in RAM and resume cleanly on first tap/keypress)
       engine.audio.unlock();
-    };
-    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
-    window.addEventListener('keydown', unlockOnGesture);
+      unlockOnGesture = () => {
+        engine?.audio.unlock();
+      };
+      window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+      window.addEventListener('keydown', unlockOnGesture);
 
-    engineRef.current = engine;
-    inputRef.current = input;
+      reportBoot(40, 'Loading custom audio (0/6)');
+
+      // Stage 3: Track real fetch & decode of all 6 user-supplied audio clips (40% -> 68%)
+      await engine.audio.preloadAllSamplesWithProgress((loaded, total) => {
+        const pct = 40 + (loaded / Math.max(1, total)) * 28;
+        reportBoot(pct, `Loading audio (${loaded}/${total})`);
+      }, 2200);
+      if (cancelled) return;
+
+      // Stage 4: Preload VFX particle/flipbook WebP assets & compile WebGL2 shaders (68% -> 94%)
+      reportBoot(70, 'Prewarming VFX & shaders');
+      await engine.preloadStartupAssets((fraction, stage) => {
+        reportBoot(70 + fraction * 24, stage);
+      }, 2200);
+      if (cancelled) return;
+
+      // Stage 5: Confirm two live 3D frames have presented cleanly before lifting the curtain
+      reportBoot(96, 'Finishing setup');
+      await new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r()))
+      );
+      completeBoot();
+    };
+
+    void runBootPipeline();
 
     return () => {
-      window.removeEventListener('pointerdown', unlockOnGesture);
-      window.removeEventListener('keydown', unlockOnGesture);
+      cancelled = true;
+      if (maxBootFailsafe) clearTimeout(maxBootFailsafe);
+      if (finishHoldTimer) clearTimeout(finishHoldTimer);
+      if (finishExitTimer) clearTimeout(finishExitTimer);
+      if (unlockOnGesture) {
+        window.removeEventListener('pointerdown', unlockOnGesture);
+        window.removeEventListener('keydown', unlockOnGesture);
+      }
       if (calloutTimer.current) clearTimeout(calloutTimer.current);
-      input.dispose();
-      engine.dispose();
+      input?.dispose();
+      engine?.dispose();
       engineRef.current = null;
       inputRef.current = null;
     };
@@ -494,10 +604,18 @@ export const App: React.FC = () => {
     <div className="app-root">
       <canvas ref={canvasRef} className="webgl-canvas" />
 
-      {save.graphics.showFps && <div className="fps-badge mono">{fps} FPS</div>}
+      {!bootDone && (
+        <LoadingScreen
+          progress={bootProgress}
+          stageLabel={bootStage}
+          exiting={bootExiting}
+        />
+      )}
+
+      {bootDone && save.graphics.showFps && <div className="fps-badge mono">{fps} FPS</div>}
 
       {/* One-Tap Android Landscape Fullscreen Prompt when held vertically */}
-      {isPortrait && !dismissedPortraitHint && (
+      {bootDone && isPortrait && !dismissedPortraitHint && (
         <div className="landscape-banner interactive">
           <Smartphone
             size={16}

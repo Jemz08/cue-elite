@@ -37,7 +37,9 @@ import {
   updateCueVisuals,
 } from './CueBuilder';
 import { getMenuCuePose, MIN_CUE_ELEVATION, solveCuePose } from './CuePlacement';
+import { requestCueParticleTexture } from './CueParticles';
 import { EffectsManager } from './EffectsManager';
+import { requestFlipbookTexture, type FlipbookName } from './FlipbookVfx';
 import { disposeObject3D } from './ProceduralTextures';
 import { buildClubRoom3D, buildPoolTable3D } from './TableBuilder';
 
@@ -290,6 +292,90 @@ export class SceneEngine {
   stop(): void {
     this.running = false;
     this.renderer.setAnimationLoop(null);
+  }
+
+  /**
+   * Preloads active cue particle sprite, featured Hallow Reaper sprite, core VFX flipbooks,
+   * and compiles WebGL2 shaders on startup, emitting real incremental progress (0..1).
+   */
+  preloadStartupAssets(
+    onProgress?: (fraction01: number, stage: string) => void,
+    timeoutMs = 2400
+  ): Promise<void> {
+    const equippedId = this.activeCueId || this.saveSnapshot.equippedCueId || 'golden_monarch';
+    const particleIds = Array.from(new Set([equippedId, 'hallow_reaper']));
+    const flipbooks: FlipbookName[] = ['fire-burst', 'arcane-vortex', 'smoke-burst'];
+    const totalSteps = particleIds.length + flipbooks.length + 1; // +1 for shader compile
+    let done = 0;
+
+    const advance = (stage: string) => {
+      done = Math.min(totalSteps, done + 1);
+      onProgress?.(done / totalSteps, stage);
+    };
+
+    const loadParticle = (cueId: string) =>
+      new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          advance('Loading VFX particles');
+          resolve();
+        };
+        const t = setTimeout(finish, 900);
+        const ready = requestCueParticleTexture(cueId, () => {
+          clearTimeout(t);
+          finish();
+        });
+        if (ready) {
+          clearTimeout(t);
+          finish();
+        }
+      });
+
+    const loadFlipbook = (name: FlipbookName) =>
+      new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          advance('Loading VFX flipbooks');
+          resolve();
+        };
+        const t = setTimeout(finish, 1100);
+        const ready = requestFlipbookTexture(name, () => {
+          clearTimeout(t);
+          finish();
+        });
+        if (ready) {
+          clearTimeout(t);
+          finish();
+        }
+      });
+
+    return new Promise<void>((resolve) => {
+      let finished = false;
+      const doneAll = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(hardTimer);
+        // Compile all active Three.js shaders & render one clean warm-up frame
+        try {
+          this.renderer.compile(this.scene, this.cameraCtrl.camera);
+          this.renderer.render(this.scene, this.cameraCtrl.camera);
+        } catch {
+          // Safe fallback on software contexts
+        }
+        onProgress?.(1, 'Shaders ready');
+        resolve();
+      };
+      const hardTimer = setTimeout(doneAll, timeoutMs);
+
+      void Promise.allSettled([
+        ...particleIds.map(loadParticle),
+        ...flipbooks.map(loadFlipbook),
+      ]).then(doneAll);
+    });
   }
 
   private onVisibilityChange(): void {

@@ -304,6 +304,45 @@ export class AudioEngine {
     });
   }
 
+  /**
+   * Awaits real fetch (and decode if AudioContext is open) of all 6 custom audio clips,
+   * reporting incremental progress `(loaded, total)` for the game's live loading screen.
+   */
+  preloadAllSamplesWithProgress(
+    onProgress?: (loaded: number, total: number) => void,
+    timeoutMs = 2600
+  ): Promise<void> {
+    const ids = Object.keys(SAMPLE_PATHS) as SampleId[];
+    const total = ids.length;
+    if (total === 0 || typeof fetch !== 'function') {
+      onProgress?.(total, total);
+      return Promise.resolve();
+    }
+
+    let done = 0;
+    onProgress?.(0, total);
+
+    const tasks = ids.map((id) => {
+      const work = this.ctx ? this.decodeSample(id) : this.fetchRawSample(id);
+      return work.finally(() => {
+        done++;
+        onProgress?.(done, total);
+      });
+    });
+
+    return new Promise<void>((resolve) => {
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      void Promise.allSettled(tasks).then(finish);
+    });
+  }
+
   /** Smooth horizontal crossfade between California Love lobby track and in-match lounge groove */
   setLobbyMode(inLobby: boolean): void {
     this.inLobbyMode = inLobby;
