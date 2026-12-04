@@ -1,5 +1,5 @@
 {
-  "version": "1.0-d94c694",
-  "builtAt": "2026-12-03T12:19:40.317Z",
-  "commitMessage": "feat(cues): add Limited Edition HALLOW REAPER cue with sculpted jack-o'-lantern pommel, curved flame horn, dual violet/fire GLSL aura, flapp"
+  "version": "1.0-ea03378",
+  "builtAt": "2026-12-04T00:48:47.513Z",
+  "commitMessage": "feat(ui): add full-bleed championship loading screen with cleaned splash art and working real-progress molten bar"
 }
